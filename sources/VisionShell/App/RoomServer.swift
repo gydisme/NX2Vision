@@ -1,6 +1,15 @@
 import Foundation
 import Network
 
+// The iPhone shell supplies RoomMenu.strings. Keep the existing visionOS UI copy.
+func roomText(_ english: String, vision: String) -> String {
+  #if os(iOS)
+  return NSLocalizedString(english, tableName: "RoomMenu", comment: "")
+  #else
+  return vision
+  #endif
+}
+
 // Serve only the bundled controller and a single SDP exchange on the selected LAN address.
 @MainActor
 final class RoomServer {
@@ -147,8 +156,8 @@ final class RoomServer {
           guard let port = self.listener.port, let key = self.invite.fragment else { return }
           self.authority = Self.authority(self.address, port: port)
           if let url = URL(string: "http://\(self.authority)/#\(key)") { self.onURL?(url) }
-        case .failed(.posix(.EADDRINUSE)): self.onFailure?("邀請連接埠使用中，請稍後再試。")
-        case .failed: self.onFailure?("無法開啟區網邀請，請確認已允許 NX2Vision 使用本機網路。")
+        case .failed(.posix(.EADDRINUSE)): self.onFailure?(roomText("Port busy. Try again.", vision: "邀請連接埠使用中，請稍後再試。"))
+        case .failed: self.onFailure?(roomText("Allow local network access in Settings.", vision: "無法開啟區網邀請，請確認已允許 NX2Vision 使用本機網路。"))
         default: break
         }
       }
@@ -177,12 +186,12 @@ final class RoomServer {
     listener.start(queue: .main)
     DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
       if let self, !self.stopped, self.authority.isEmpty {
-        self.onFailure?("無法建立房間，請確認本機網路權限和 Wi-Fi。")
+        self.onFailure?(roomText("Check Wi-Fi and local network access.", vision: "無法建立房間，請確認本機網路權限和 Wi-Fi。"))
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak self] in
       if let self, !self.stopped, self.invite.fragment != nil {
-        self.onFailure?("邀請已逾時，請再點一次 AirDrop 邀請。")
+        self.onFailure?(roomText("Invitation expired. Send a new invitation.", vision: "邀請已逾時，請再點一次 AirDrop 邀請。"))
       }
     }
   }

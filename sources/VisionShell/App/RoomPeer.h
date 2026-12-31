@@ -7,6 +7,7 @@ typedef id<MTLTexture> _Nullable (*RoomTarget)(id<MTLDevice>, RoomDone _Nullable
 
 @interface RoomPeer : NSObject
 @property(nonatomic, readonly) BOOL connected;
+@property(nonatomic, readonly) BOOL quality;
 @property(nonatomic, readonly) BOOL failed;
 @property(atomic, copy, nullable) void (^onInput)(NSData *);
 - (void)answer:(NSString *)sdp reply:(void (^)(NSString * _Nullable))reply;

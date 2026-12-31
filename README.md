@@ -1,7 +1,7 @@
 # NX2Vision
 
 **One Vision Pro. An iPhone for Player 2.**
-An unofficial visionOS extension for NX2Apple by [@gydisme](https://github.com/gydisme) · [繁體中文說明](sources/VisionShell/README.md)
+An unofficial visionOS and iPhone extension for NX2Apple by [@gydisme](https://github.com/gydisme) · [繁體中文說明](sources/VisionShell/README.md)
 
 I wanted to play with someone sitting next to me. With a headset on, even handing them a second controller left one question. How would they see the game?
 
@@ -9,7 +9,16 @@ NX2Vision gives the second player a view of the game in Safari, with audio and t
 
 **Personal experiment · source snapshot · no ongoing support.** I made this for fun. I have no plans to maintain it, and I can’t promise fixes, compatibility updates, installation help, or replies to issues and pull requests. Please keep extension-specific questions out of the upstream trackers.
 
-## How it works
+## Choose a host
+
+| Host | How to invite Player 2 |
+| --- | --- |
+| Apple Vision Pro | Use **AirDrop 邀請** in the game window. See the [visionOS build](#build-on-your-mac). |
+| iPhone | Open the game’s gear menu and choose **Invite via AirDrop**. See the [iPhone build and controls](sources/PhoneRoom/README.md). |
+
+The guest only needs Safari on an iPhone. Both options support one guest.
+
+## Play on Vision Pro
 
 1. Pair a physical controller with Apple Vision Pro. Open a locally built title that supports two players on the same system. Position and resize the game window.
 2. Choose **AirDrop 邀請**. Send the invitation to one friend. The link expires in five minutes and works once.
@@ -22,7 +31,7 @@ AirDrop delivers the invitation. WebRTC carries the stream and controls over the
 
 ## Build on your Mac
 
-This is a developer preview. There is no ready-to-install app or game download. The interface is mainly in Traditional Chinese. The changes live in [sources/VisionShell](sources/VisionShell/). This branch keeps the upstream launcher sources for build inputs. Its Mac GUI does not add a Vision Pro destination.
+This is a developer preview. There is no ready-to-install app or game download. The interface is mainly in Traditional Chinese. The visionOS host and shared transport live in [sources/VisionShell](sources/VisionShell/). This branch keeps the upstream launcher sources for build inputs. Its Mac GUI does not add a Vision Pro destination.
 
 You need an Apple silicon Mac, full Xcode with the visionOS SDK and Metal toolchain, and a working NX2Apple installation at `/Applications/NX2Apple.app`. First build a compatible iOS title locally using NX2Apple. Its shared shell project, native NVN framework (FH), matching installed engine and build seed must be present on this Mac. The build does not fetch games, keys or firmware.
 
@@ -52,12 +61,14 @@ After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-
 
 ## Credits and scope
 
-The native visionOS window, local build adapters, audio recovery, invitation flow, streaming and Safari controls in this fork are by [@gydisme](https://github.com/gydisme), with AI-assisted development. They build on [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [nxnative](https://github.com/seedds/nxnative). Thanks to their authors and contributors. This is an independent project.
+The native visionOS window, iPhone hosting, local build adapters, audio recovery, invitation flow, streaming and Safari controls in this fork are by [@gydisme](https://github.com/gydisme), with AI-assisted development. They build on [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [nxnative](https://github.com/seedds/nxnative). Thanks to their authors and contributors. This is an independent project.
 
 [MIT License](LICENSE) · [Upstream and dependency notices](NOTICE)
 
 ## 繁體中文
 
 我只有一台 Vision Pro，但想和坐在旁邊的朋友一起玩。所以我做了這個擴充，讓朋友用 iPhone 的 Safari 看到同一局畫面、聽到聲音，還能當第二位玩家。主機使用實體手把，雙方須連上同一個可信任的 Wi-Fi，遊戲本身也要支援本機雙人。
+
+也可以[用 iPhone 開房](sources/PhoneRoom/README.md)，從遊戲齒輪第一項送出 AirDrop 邀請，朋友用另一支 iPhone 的 Safari 加入。主機齒輪跟隨 App 語言，朋友端網頁維持繁體中文。
 
 這是 [@gydisme](https://github.com/gydisme) 出於興趣製作的非官方作品。只分享這次的原始碼快照，沒有持續維護計畫，不保證未來更新、修錯、版本相容性或個別技術支援。[建置與操作說明](sources/VisionShell/README.md)

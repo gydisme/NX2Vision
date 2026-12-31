@@ -80,6 +80,7 @@ void RoomUsePeer(RoomPeer *peer) {
     if (_pool) CVPixelBufferPoolRelease(_pool);
     if (_cache) CFRelease(_cache);
 }
+- (BOOL)quality { return _layout.quality; }
 - (BOOL)connected { return _data.readyState == LKRTCDataChannelStateOpen; }
 - (BOOL)failed {
     return !_pc || !_data || _pc.connectionState == LKRTCPeerConnectionStateFailed ||
