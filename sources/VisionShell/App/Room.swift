@@ -6,6 +6,9 @@ final class Room {
   private(set) var connected = false
   private(set) var received: UInt64 = 0
   private(set) var route: Int32 = 0
+  private(set) var quality = false
+
+  #if os(visionOS)
   var badge: String {
     if !connected { return open ? "等待 P2" : "AirDrop 邀請" }
     let key = Key.allCases.first(where: { received & $0.mask != 0 })
@@ -18,6 +21,8 @@ final class Room {
     default: return "P2 已連線" + suffix
     }
   }
+  #endif
+
   private(set) var status = ""
   var open: Bool { server != nil || lookup != nil }
   private var lookup: Task<Void, Never>?
@@ -32,7 +37,7 @@ final class Room {
       guard oldValue != active, peer != nil else { return }
       if active {
         _ = pad.expire(now)
-        publish()
+        publish(refreshStatus: true)
       } else {
         received = 0
         _ = GamePlayer2(1, 0, 0, 0, 0, 0)
@@ -42,7 +47,7 @@ final class Room {
 
   func prepareInvite() {
     guard !open else { return }
-    status = "正在準備邀請…"
+    status = roomText("Preparing invitation…", vision: "正在準備邀請…")
     lookup = Task { [weak self] in
       do {
         let address = try await RoomServer.wifi()
@@ -51,11 +56,11 @@ final class Room {
       } catch is CancellationError {
         return
       } catch RoomServer.LookupError.permission {
-        self?.close("請在「設定」的「隱私權與安全性」中允許 NX2Vision 使用本機網路。")
+        self?.close(roomText("Allow local network access in Settings.", vision: "請在「設定」的「隱私權與安全性」中允許 NX2Vision 使用本機網路。"))
       } catch RoomServer.LookupError.noAddress {
-        self?.close("Wi-Fi 已連線，但未取得可分享的區網位址。請稍後再試。")
+        self?.close(roomText("No local address. Try again.", vision: "Wi-Fi 已連線，但未取得可分享的區網位址。請稍後再試。"))
       } catch {
-        self?.close("目前找不到可用的 Wi-Fi 網路。請確認兩台裝置連上同一個 Wi-Fi。")
+        self?.close(roomText("Connect both devices to the same Wi-Fi.", vision: "目前找不到可用的 Wi-Fi 網路。請確認兩台裝置連上同一個 Wi-Fi。"))
       }
     }
   }
@@ -63,35 +68,35 @@ final class Room {
   private func listen(at address: String) {
     lookup = nil
     guard let page = Bundle.main.url(forResource: "Controller", withExtension: "html") else {
-      status = "找不到手機手把網頁，請重新建置。"
+      status = roomText("Controller page missing. Rebuild the app.", vision: "找不到手機手把網頁，請重新建置。")
       return
     }
     do {
       let service = try RoomServer(page: page, address: address)
       server = service
-      status = "正在開啟區網邀請…"
+      status = roomText("Preparing invitation…", vision: "正在開啟區網邀請…")
       service.onURL = { [weak self] url in
         self?.invite = url
-        self?.status = "等待 P2 加入・邀請限用一次，5 分鐘有效"
+        self?.status = roomText("Waiting for P2", vision: "等待 P2 加入・邀請限用一次，5 分鐘有效")
       }
       service.onFailure = { [weak self] error in self?.close(error) }
       service.onOffer = { [weak self] sdp, reply in self?.join(sdp, reply: reply) }
       service.start()
-    } catch { close("無法開放區網連線，請檢查 Wi-Fi 和本機網路權限。") }
+    } catch { close(roomText("Check Wi-Fi and local network access.", vision: "無法開放區網連線，請檢查 Wi-Fi 和本機網路權限。")) }
   }
 
   private func join(_ sdp: String, reply: @escaping @Sendable (String?) -> Void) {
     invite = nil
     guard GamePlayer2(1, 0, 0, 0, 0, 0) != 0 else {
       reply(nil)
-      status = "P2 已被占用或遊戲啟用合併手把。請先釋放 P2，再邀請朋友。"
+      status = roomText("Free the P2 slot or disable controller merging.", vision: "P2 已被占用或遊戲啟用合併手把。請先釋放 P2，再邀請朋友。")
       let current = server
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
         if let self, self.server === current { self.close(self.status) }
       }
       return
     }
-    status = "P2 連線中…"
+    status = roomText("Connecting P2…", vision: "P2 連線中…")
     let remote = RoomPeer()
     peer = remote
     pad = RemotePad()
@@ -114,38 +119,41 @@ final class Room {
       }
     }
   }
-  private func publish() {
+  private func publish(refreshStatus: Bool = false) {
     let p = pad.state
     let accepted = GamePlayer2(
       1, p.buttons, Pad.axis(p.left.x), Pad.axis(p.left.y), Pad.axis(p.right.x), Pad.axis(p.right.y)
     )
     if received != p.buttons { received = p.buttons }
+    guard refreshStatus || route != accepted else { return }
     if route != accepted { route = accepted }
     let text: String
     switch accepted {
-    case 1: text = "P2 已連線"
-    case 2: text = "P2 已連線・等待遊戲啟用雙人模式"
-    case 3: text = "P2 已連線・回到遊戲後恢復輸入"
-    case 4: text = "P2 已連線・正在確認控制器"
-    default: text = "P2 控制器位置無法使用"
+    case 1: text = roomText("P2 connected", vision: "P2 已連線")
+    case 2: text = roomText("Waiting for two-player mode", vision: "P2 已連線・等待遊戲啟用雙人模式")
+    case 3: text = roomText("Return to the game to resume", vision: "P2 已連線・回到遊戲後恢復輸入")
+    case 4: text = roomText("Checking controller…", vision: "P2 已連線・正在確認控制器")
+    default: text = roomText("P2 controller unavailable", vision: "P2 控制器位置無法使用")
     }
     if connected && status != text { status = text }
   }
   private func tick() {
     guard let peer else { return }
     if peer.failed || now - lastSeen > (connected ? 8 : 20) {
-      close("P2 已離線，可以再次邀請朋友。")
+      close(roomText("P2 disconnected. Invite again to reconnect.", vision: "P2 已離線，可以再次邀請朋友。"))
       return
     }
     if pad.expire(now), active { publish() }
     if peer.connected && !connected {
       connected = true
-      status = "P2 已連線"
+      status = roomText("P2 connected", vision: "P2 已連線")
       server?.stop()
       GameStream(peer)
-      if active { publish() }
+      if active { publish(refreshStatus: true) }
     }
     if connected {
+      let preset = peer.quality
+      if quality != preset { quality = preset }
       for _ in 0..<2 {
         guard let packet = GameAudio() else { break }
         peer.sendAudio(packet)
@@ -166,6 +174,7 @@ final class Room {
     server?.stop()
     server = nil
     connected = false
+    quality = false
     received = 0
     route = 0
     invite = nil
@@ -173,6 +182,7 @@ final class Room {
   }
 }
 
+#if os(visionOS)
 // Share the URL itself so AirDrop preserves the one-use fragment and opens Safari.
 struct SharedInvite: Identifiable {
   let url: URL
@@ -239,3 +249,4 @@ struct RoomPanel: View {
     }.frame(width: 540).padding(30).glassBackgroundEffect()
   }
 }
+#endif

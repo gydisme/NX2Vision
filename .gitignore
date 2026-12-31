@@ -65,3 +65,7 @@ frontend/NX2Apple.app/
 *.app/
 *.framework/
 *.xcframework/
+
+# Local iPhone host builds and device-specific inputs
+/build-phone/
+/repair-backups/
