@@ -1,2 +1,8 @@
 patches/series text eol=lf
 patches/*.patch -text -whitespace
+
+# Keep upstream's optional iOS probe and gallery out of source archives.
+probe-out export-ignore
+frontend/screenshots export-ignore
+.github/pr-assets export-ignore
+tools/notes export-ignore

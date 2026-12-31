@@ -50,3 +50,18 @@ frontend/NX2Apple.app/
 # Local public artwork for the Nintendo screenshot demo.
 /frontend-ios/Demo/ReviewCatalog/*
 !/frontend-ios/Demo/ReviewCatalog/README.md
+
+# Local visionOS build output and private inputs
+/build-vision/
+/games/
+*.keys
+*.mobileprovision
+*.p12
+*.ipa
+*.img
+*.xci
+*.nsp
+*.xcarchive/
+*.app/
+*.framework/
+*.xcframework/
