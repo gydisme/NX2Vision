@@ -2,7 +2,7 @@
 
 ## NX2Vision 0.2.0
 
-主机可以镜像到电视，通过 AirDrop 邀请 Safari 玩家，并拖动手柄分配座位。游戏支持时最多八人。[发布说明](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
+iPhone 或 iPad 主机可镜像到电视。Vision Pro 主机通过 Safari 串流游戏画面。通过 AirDrop 邀请玩家，拖动手柄分配座位，游戏支持时最多八人。[发布说明](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
 
 以下为 iPad 界面截图，连线和按键使用模拟数据。
 

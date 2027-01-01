@@ -2,7 +2,7 @@
 
 ## NX2Vision 0.2.0
 
-Mirror the host to a TV, invite Safari guests via AirDrop, and drag controllers into up to eight seats in games that support them. [Release notes](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
+Mirror an iPhone or iPad host to a TV, invite Safari guests via AirDrop, and drag controllers into up to eight seats in games that support them. A Vision Pro host streams the game picture to Safari. [Release notes](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
 
 These screenshots show the iPad interface with simulated connections and controller input.
 

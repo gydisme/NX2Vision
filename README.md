@@ -6,7 +6,7 @@ Host on iPhone, iPad or Apple Vision Pro. Mix touch controls and physical contro
 
 | Around the TV | On the host | On a friend's iPhone |
 | --- | --- | --- |
-| Start Screen Mirroring from Control Center. | Open the gear, press a button to identify each controller and drag it to P1–P8. | Open a one-use AirDrop link. Watch the game in Safari or use the phone as a controller while watching the TV. |
+| Start Screen Mirroring on an iPhone or iPad. A Vision Pro host sends the game picture to Safari. | Open the gear, press a button to identify each controller and drag it to P1–P8. | Open a one-use AirDrop link. Watch the game in Safari or use the phone as a controller while watching the TV. |
 
 **A four-player setup** could use the host’s physical controller for P1, a friend's iPhone touchscreen for P2 and two gamepads paired to another guest phone for P3 and P4. The host assigns seats and chooses which phones receive video.
 
@@ -38,7 +38,11 @@ Only the host needs a local build. Pick a game that supports local multiplayer. 
 1. Share one invitation per device. Each link works once and expires after five minutes. Up to seven guest phones can join.
 2. Have each friend open their link in Safari and tap the large mint-green button. The guest page and visionOS controls are in Traditional Chinese. The iOS host menu follows the app language.
 3. Press a button to identify a controller. Drag it to P1 through P8, or tap the controller and then a seat. Drag between occupied seats to swap. Close the panel to resume input, then enter the game's local multiplayer mode.
-4. For a shared TV, start Screen Mirroring from Control Center. Choose **Controller only** for anyone watching that screen. Once three guests have video enabled, new guests default to controls only. You can change each guest’s setting independently.
+4. For TV play with an iPhone or iPad host, start Screen Mirroring in Control Center. Choose **Controller only** for anyone watching the TV. On Vision Pro, Apple’s **Mirror My View** shares the wearer’s view. Use the NX2Vision Safari stream for a fixed game picture.
+
+**Vision Pro to a shared TV.** One setup to try is to open an invitation on an iPad, select **Low latency** for that guest, and mirror the iPad screen to the TV from Control Center. Keep Safari open on that iPad. Set the other guests to **Controller only** if they watch the TV. The **Mirror to TV** option in NX2Vision only changes the default for new guests. This two-step setup can add delay and still needs an end-to-end test.
+
+Once three guests have video enabled, new guests default to controls only. You can change each guest’s setting independently.
 
 **Eight seats are shared across all devices.** The game determines the actual player limit. One guest phone can supply touch controls and up to four standard controllers if Safari exposes them. Each guest can use the page’s **⋯** menu to adjust the layout, audio or fullscreen view.
 
