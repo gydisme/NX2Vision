@@ -10,6 +10,8 @@ Host on iPhone, iPad or Apple Vision Pro. Mix touch controls and physical contro
 
 **A four-player setup** could use the host’s physical controller for P1, a friend's iPhone touchscreen for P2 and two gamepads paired to another guest phone for P3 and P4. The host assigns seats and chooses which phones receive video.
 
+[See the controller and display panel for both Joy-Con layouts](CHANGELOG.md#nx2vision-020).
+
 An independent NX2Apple extension by [@gydisme](https://github.com/gydisme) · [Releases](https://github.com/gydisme/NX2Vision/releases) · [繁體中文說明](sources/VisionShell/README.md)
 
 ## Why I built it

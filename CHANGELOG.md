@@ -1,5 +1,18 @@
 # Changelog
 
+## NX2Vision 0.2.0
+
+Mirror the host to a TV, invite Safari guests via AirDrop, and drag controllers into up to eight seats in games that support them. [Release notes](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
+
+These screenshots show the iPad interface with simulated connections and controller input.
+
+| One player with two Joy-Con | Two players with one Joy-Con each |
+| --- | --- |
+| <img src="media/nx2vision-0.2.0/paired.png" alt="The host iPad's two Joy-Con are both assigned to P1" width="300"> | <img src="media/nx2vision-0.2.0/split.png" alt="The host iPad's left Joy-Con is assigned to P1 and its right Joy-Con to P2" width="300"> |
+| Both Joy-Con connect to the host iPad and share P1. Two guest phones provide the other three players. | Both Joy-Con still connect to the same iPad. The left Joy-Con is P1 and the right Joy-Con is P2. |
+
+## Upstream NX2Apple
+
 The release history of NX2Apple, newest first. Every release, with its full text, is on the [releases page](https://github.com/LNPANDY/NX2Apple/releases).
 
 Newest first. The fork follows upstream daily, so its game list and host fixes arrive automatically.

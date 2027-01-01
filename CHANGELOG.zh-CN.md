@@ -1,5 +1,18 @@
 # 更新日志
 
+## NX2Vision 0.2.0
+
+主机可以镜像到电视，通过 AirDrop 邀请 Safari 玩家，并拖动手柄分配座位。游戏支持时最多八人。[发布说明](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)
+
+以下为 iPad 界面截图，连线和按键使用模拟数据。
+
+| 一人双持两支 Joy-Con | 两人各用一支 Joy-Con |
+| --- | --- |
+| <img src="media/nx2vision-0.2.0/paired.png" alt="主机 iPad 的两支 Joy-Con 都分配给 P1" width="300"> | <img src="media/nx2vision-0.2.0/split.png" alt="主机 iPad 的左 Joy-Con 分配给 P1，右 Joy-Con 分配给 P2" width="300"> |
+| 两支 Joy-Con 都连到主机 iPad，同属 P1。两台访客手机提供其他三席。 | 两支 Joy-Con 仍连到同一台 iPad，左 Joy-Con 是 P1，右 Joy-Con 是 P2。 |
+
+## 上游 NX2Apple
+
 NX2Apple 的版本历史，最新在上，每个版本的完整说明见[发布页](https://github.com/LNPANDY/NX2Apple/releases)。
 
 最新在上。本 fork 每天跟随上游，标「同步上游」的条目是自动来的。
