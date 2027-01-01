@@ -1,6 +1,14 @@
 # NX2Vision
 
-**One game, up to eight players.** Host on Apple Vision Pro, iPhone or iPad. Friends can see the game, hear the audio and play in iPhone Safari.
+**Put the game on the TV. AirDrop an invite. Drag everyone into their seats.**
+
+Host on iPhone, iPad or Apple Vision Pro. Mix touch controls and physical controllers across up to eight seats in supported local multiplayer games. Friends only need Safari.
+
+| Around the TV | On the host | On a friend's iPhone |
+| --- | --- | --- |
+| Start Screen Mirroring from Control Center. | Open the gear, press a button to identify each controller and drag it to P1–P8. | Open a one-use AirDrop link. Watch the game in Safari or use the phone as a controller while watching the TV. |
+
+**A four-player setup** could use the host’s physical controller for P1, a friend's iPhone touchscreen for P2 and two gamepads paired to another guest phone for P3 and P4. The host assigns seats and chooses which phones receive video.
 
 An independent NX2Apple extension by [@gydisme](https://github.com/gydisme) · [Releases](https://github.com/gydisme/NX2Vision/releases) · [繁體中文說明](sources/VisionShell/README.md)
 
@@ -75,6 +83,10 @@ The native visionOS window, iPhone and iPad hosting, controller assignment and m
 [MIT License](LICENSE) · [Upstream and dependency notices](NOTICE)
 
 ## 繁體中文
+
+**一台主機投上電視，AirDrop 邀朋友加入，拖曳手把就能分配玩家。**
+
+從控制中心啟用螢幕鏡像。主機在齒輪選單替每台訪客選擇看手機串流或只當手把，一起看電視的人可以省下影音傳輸。
 
 我只有一台 Vision Pro，想和身旁的朋友一起玩。即使多給他一支手把，他還是看不到遊戲畫面。於是我做了這個擴充，讓朋友用 iPhone 的 Safari 看畫面、聽聲音、一起操作。
 
