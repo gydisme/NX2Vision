@@ -2,9 +2,11 @@
 
 由 [@gydisme](https://github.com/gydisme) 以興趣製作的非官方擴充。本次以 MIT 授權分享原始碼快照，沒有持續維護計畫，不保證更新、修錯或支援新版，也不提供個別安裝協助。
 
-> **少一支手把，朋友拿出手機也能一起玩。**<br>
-> 如果今晚因此多了一位玩家，歡迎 [☕ 用 PayPal 請我喝杯咖啡](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ)。<br>
-> 建議 NT$100，金額自訂。這是給 @gydisme 的一次性自願贊助，所有功能都免費。
+> 如果 NX2Vision 讓朋友拿出手機就能加入你那一局，歡迎小額贊助這個專案。
+>
+> **[☕ 用 PayPal 請 @gydisme 喝杯咖啡](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ)**
+>
+> 單次自願贊助，建議 NT$100，也可自訂金額。NX2Vision 免費使用。
 
 若尚未產生工程，請先看下方「本機重建」。介面主要使用繁體中文。
 
