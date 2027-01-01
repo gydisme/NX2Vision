@@ -5,6 +5,8 @@
   var status = ""
   var open = false
   var connected = false
+  var guests = [Int]()
+  func cancelInvite() { open = false; invite = nil }
   var quality = false
   var route: Int32 = 0
   var active = true
@@ -14,6 +16,13 @@
     invite = URL(string: "https://example.invalid/#test")
   }
   func close() { open = false; connected = false; invite = nil; status = ""; route = 0 }
+}
+enum SeatMap { static let maxGuests = 7 }
+struct RoomPanel: View {
+  let resume: () -> Void
+  let share: (URL) -> Void
+  let room: Room
+  var body: some View { Button("Done", action:resume) }
 }
 func PhoneRoomReady() -> Bool { true }
 func dm_shell_active_game_id() -> UnsafePointer<CChar>? { ("0000000000000011" as NSString).utf8String }
@@ -66,7 +75,8 @@ extension PhoneRoomHost {
     precondition(host.gear === gear && gear.menu?.children.count == 2)
     precondition(pad.subviews.count == 1 && gear.frame.width == 44)
     pass("found late game gear, no extra controls, original deferred settings preserved")
-    let invite = host.section().children[0] as! UIAction
+    let manage = host.section().children[0] as! UIAction
+    let invite = host.section().children[1] as! UIAction
     let japanese = UserDefaults.standard.string(forKey: "TestLanguage") == "ja"
     precondition(invite.title == (japanese ? "AirDropで招待" : "Invite via AirDrop") && invite.image != nil)
     gear.performPrimaryAction()
@@ -83,8 +93,8 @@ extension PhoneRoomHost {
     await wait(800)
     precondition(host.lastURL == host.room.invite && host.sheet != nil)
     precondition(host.room.open && root.presentedViewController is UIActivityViewController)
-    let waiting = host.section().children[0] as! UIMenu
-    precondition(waiting.title == (japanese ? "P2の参加を待機中" : "Waiting for P2") && waiting.children.count == 3)
+    let waiting = host.section().children[1] as! UIMenu
+    precondition(waiting.title == host.room.status && waiting.children.count == 3)
     while host.sheet?.isBeingPresented == true { await wait(100) }
     root.dismiss(animated: false)
     await wait(400)
@@ -101,22 +111,24 @@ extension PhoneRoomHost {
     precondition(root.presentedViewController == nil)
     pass("cancel retains room, re-share works, guest automatically dismisses share panel")
     host.room.connected = true
-    host.room.route = 1
+    host.room.guests = [1]
+    host.room.open = false
+    host.room.status = ""
     await wait(400)
-    let connected = host.section().children[0] as! UIMenu
-    precondition(gear.tintColor == UIColor.systemGreen && connected.title == (japanese ? "P2が接続しました" : "P2 connected"))
-    precondition(connected.children.count == 2 && connected.subtitle == (japanese ? "低遅延 · 540p60" : "Low latency · 540p60"))
-    host.room.quality = true
-    await wait(150)
-    let updated = host.section().children[0] as! UIMenu
-    precondition(updated.subtitle == (japanese ? "高画質 · 720p30" : "High quality · 720p30") && updated.children[0].title == updated.subtitle)
-    pass("guest mode changes reflected in gear and connected submenu")
-    let closeButton = UIButton()
-    closeButton.addAction(connected.children[1] as! UIAction, for: .primaryActionTriggered)
-    closeButton.sendActions(for: .primaryActionTriggered)
-    await wait(200)
-    precondition(!host.room.open && gear.tintColor == UIColor.white)
-    pass("joined tint, disconnect and original tint restoration")
+    precondition(gear.tintColor == UIColor.systemGreen && manage.title == (japanese ? "コントローラと画面" : "Controllers & Displays"))
+    precondition(host.section().children.count == 2)
+    let presenter = UIButton()
+    presenter.addAction(manage, for: .primaryActionTriggered)
+    presenter.sendActions(for: .primaryActionTriggered)
+    await wait(900)
+    precondition(host.manager != nil && root.presentedViewController === host.manager)
+    host.room.guests = Array(1...7)
+    precondition(host.section().children.count == 1)
+    root.dismiss(animated:false)
+    pass("manager first, guest invitation available until seven peers")
+    host.room.close()
+    await wait(400)
+    precondition(gear.tintColor == UIColor.white)
     host.room.open = true
     background()
     precondition(!host.room.open)

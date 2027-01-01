@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#090e16">
-<title>NX2Vision ・ P2</title>
+<title>NX2Vision ・ 共玩</title>
 <style>
 :root{color-scheme:dark;--mint:#71f0cf;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -54,20 +54,21 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
 .editing [data-control]{outline:1px dashed var(--mint);outline-offset:2px}
 .editing [data-control].dragging{outline:3px solid var(--mint);z-index:1}
 @media(max-height:340px){.card{padding:10px 15px}.card .row+.row,.card small{margin-top:6px}}
+#badge{position:absolute;inset:42% 12% auto;text-align:center;color:var(--mint);pointer-events:none;font-size:15px}
 </style>
 <main id="play" hidden>
   <video id="screen" playsinline webkit-playsinline autoplay muted disablepictureinpicture></video>
   <div id="player">
-    <div id="pad"></div>
+    <div id="badge" hidden></div><div id="pad"></div>
     <div id="hint" hidden></div>
-    <button id="menu" aria-label="P2 手把設定"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    <button id="menu" aria-label="手把設定"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     <section id="panel" hidden>
       <div class="card">
-        <div class="row"><span id="status">P2 ・ 連線中</span><button class="primary" id="resume">繼續遊戲</button></div>
+        <div class="row"><span id="status">連線中</span><button class="primary" id="resume">繼續遊戲</button></div>
         <div class="row">
           <button id="full">全螢幕</button>
           <select id="stream" aria-label="串流模式">
-            <option value="0">低延遲 540p60</option><option value="1">高畫質 720p30</option>
+            <option value="0">低延遲 540p60</option><option value="1">高畫質 720p30</option><option value="2">純手把</option>
           </select>
         </div>
         <div class="row"><label for="scheme" id="source">讀取主機設定…</label>
@@ -88,9 +89,9 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
 <section id="start">
   <article>
     <div class="logo"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M14 6h12Q34 4 36 16l2 9q-2 8-8 1l-4-5H14l-4 5q-6 7-8-1l2-9Q6 4 14 6Z"/><path d="M9 14h7m-3.5-3.5v7m14-3h.1m3.5-3.5h.1"/></svg>NX2Vision</div>
-    <h1>加入雙人遊戲</h1>
-    <p id="message">你是第 2 位玩家。請與 Vision Pro 連上同一個 Wi-Fi，並將手機橫放。</p>
-    <button id="join">加入遊戲 ・ P2</button>
+    <h1>加入多人遊戲</h1>
+    <p id="message">請與 Vision Pro 連上同一個 Wi-Fi，並將手機橫放。</p>
+    <button id="join">加入遊戲</button>
     <small>使用螢幕按鍵，或連接手機手把後按任一鍵。<br>不需要開啟相機或麥克風。</small>
   </article>
 </section>
@@ -100,21 +101,58 @@ const $ = id => document.getElementById(id);
 const key = location.hash.slice(1);
 if (key) history.replaceState(null,'',location.pathname);
 let pc, channel, audio, audioAt=0, quiet=false, timeout, tipTimer, raf, timer;
-let seq=0, physical=null, manual=false, previous=[], lastAt=0, ended=false;
+let seq=0, hideTouch=false, previous=[], lastAt=0, ended=false;
 const keys=[], touches=new Map(), sticks=[];
 const blank=()=>[0,0,0,0,0];
 let touch=blank();
 const fast=()=>$('stream').value==='0';
 function tip(s){$('hint').textContent=s;$('hint').hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>$('hint').hidden=true,3600)}
+// Input slots are stable across unplugging another controller. Only the host
+// allocates player numbers. A single snapshot also releases missing devices.
+let revision=-1, requested=255, mask=1, room=null;
+const sources=Array(4).fill(null);
 function send(values,force=false){
   if(!channel||channel.readyState!=='open'||channel.bufferedAmount>2048)return;
-  const t=performance.now();
-  if(!force&&t-lastAt<(fast()?32:65)&&values.every((x,i)=>x===previous[i]))return;
-  lastAt=t;previous=values.slice();
-  const buf=new DataView(new ArrayBuffer(12));
+  const t=performance.now(), silent=document.hidden||paused();
+  if(!document.hidden){
+    const list=pads();
+    for(let i=0;i<4;i++)if(!list.some(g=>g.index===sources[i]))sources[i]=null;
+    for(const g of list){
+      const slot=sources.indexOf(null);
+      if(slot>=0&&!sources.includes(g.index))sources[slot]=g.index;
+    }
+    mask=1;
+    for(let i=0;i<4;i++)if(sources[i]!==null)mask|=2<<i;
+    values=[...(silent?blank():values)];
+    for(const index of sources){
+      const g=list.find(g=>g.index===index);
+      values.push(...(g&&!silent?controller(g):blank()));
+    }
+  }else values=Array(25).fill(0);
+  const state=[mask,requested,...values];
+  if(!force&&t-lastAt<(fast()?32:65)&&state.every((x,i)=>x===previous[i]))return;
+  lastAt=t;previous=state;
+  const buf=new DataView(new ArrayBuffer(56));
   buf.setUint16(0,seq++&65535,true);
-  values.forEach((v,i)=>buf.setInt16(i*2+2,v,true));
+  buf.setUint8(2,mask);buf.setUint8(3,requested);buf.setUint16(4,revision&65535,true);
+  values.forEach((v,i)=>buf.setInt16(i*2+6,v,true));
   channel.send(buf.buffer);
+}
+function receiveRoom(next){
+  if(next.room<=revision)return;
+  revision=next.room;requested=255;room=next;
+  $('stream').value=String(next.stream);
+  const only=next.stream===2;
+  $('screen').hidden=only;
+  $('sound').disabled=only;
+  const labels=next.slots.map((seat,i)=>i&&!(mask&(1<<i))?'':(i?'手把'+i:'觸控')+' '+(seat?'P'+seat:'待命')).filter(Boolean);
+  const summary='Safari '+' ABCDEFG'[next.device]+' ・ '+labels.join(' / ');
+  $('status').textContent=summary;
+  $('badge').hidden=!only;
+  $('badge').textContent=(next.tv?'看電視':'看主機')+' ・ '+summary;
+  tip(summary+(next.paused?' ・ 主機分配中':''));
+  if(!draft)choose(!next.slots[0]&&mask!==1);
+  tune(pc.getReceivers().find(r=>r.track?.kind==='video'));
 }
 function reset(){
   touch=blank();touches.clear();
@@ -141,7 +179,7 @@ function queryLayout(){
     if(draft){endEdit();tip('螢幕尺寸已變更，未儲存的調整已取消。')}
   }
   lastQuery=performance.now();
-  channel.send(JSON.stringify([++seqLayout&65535,...dims,Number($('stream').value)]));
+  channel.send(JSON.stringify([++seqLayout&65535,...dims,Number($('stream').value==='1')]));
 }
 function readPrefs(){
   try{return memory.get(storageKey)||JSON.parse(localStorage.getItem(storageKey))||{}}
@@ -158,6 +196,7 @@ function persist(){
 function receiveLayout(message){
   let next;
   try{next=JSON.parse(message)}catch{return}
+  if(Number.isInteger(next?.room)){receiveRoom(next);return}
   if(!next||next.id!==(seqLayout&65535)||accepted===seqLayout||draft)return;
   accepted=seqLayout;
   const print=JSON.stringify({...next,id:0});
@@ -168,7 +207,7 @@ function receiveLayout(message){
   prefs=readPrefs();
   if(!prefs||typeof prefs!=='object'||![undefined,0,1].includes(prefs.mode))prefs={};
   $('scheme').disabled=$('restore').disabled=false;
-  $('edit').disabled=physical!==null;
+  $('edit').disabled=hideTouch;
   $('scheme').value=prefs.mode??'';
   drawLayout();
 }
@@ -177,8 +216,8 @@ function describe(){
   const mode=layoutMode(), own=prefs.mode!=null||prefs[mode]!=null;
   $('source').textContent=(own?'手機自訂':'主機同步')+' ・ '+(mode?'3D':'2D');
   $('note').textContent=dirtyStorage?'Safari 未允許儲存，偏好只保留至本次連線結束。':
-    physical!==null?'請先切回觸控，再調整螢幕按鍵。':
-    host.mode===2&&prefs.mode==null?'主機為直接觸控模式，P2 使用 2D 手把。':
+    hideTouch?'請先顯示觸控，再調整螢幕按鍵。':
+    host.mode===2&&prefs.mode==null?'主機為直接觸控模式，手機使用 2D 手把。':
     (mode?'在右側空白區滑動控制視角。':'')+'只調整此手機、此遊戲的'+(viewport[1]>viewport[0]?'直向':'橫向')+'配置。';
 }
 function position(el,x,y,w,h){
@@ -192,7 +231,7 @@ function drawLayout(){
   const [x,y,d]=items.menu;
   position($('menu'),x,y,Math.max(32,d),Math.max(32,d));
   for(const [name,el] of controls)el.hidden=!items[name];
-  pad.hidden=physical!==null;
+  pad.hidden=hideTouch;
   applyPositions();describe();
 }
 function applyPositions(){
@@ -254,6 +293,7 @@ function tune(receiver){
   }catch{} // Optional hint. The browser still chooses a safe playback delay.
 }
 $('stream').onchange=()=>{
+  requested=Number($('stream').value);
   tune(pc.getReceivers().find(r=>r.track?.kind==='video'));
   queryLayout();
 };
@@ -265,7 +305,7 @@ $('restore').onclick=()=>{
   prefs={};persist();$('scheme').value='';drawLayout();queryLayout();
 };
 $('edit').onclick=()=>{
-  if(!host||physical!==null)return;
+  if(!host||hideTouch)return;
   release();
   draft=JSON.parse(JSON.stringify({size:100,fade:0,points:{},...config()}));
   $('panel').hidden=true;$('bar').hidden=false;pad.classList.add('editing');
@@ -316,7 +356,7 @@ function button(i,name){
     el.style.left=x+'%';el.style.top=y+'%';$('dpad').appendChild(el);
   }
   el.onpointerdown=e=>{
-    if(physical!==null)return;
+    if(hideTouch)return;
     e.preventDefault();el.setPointerCapture(e.pointerId);touches.set(e.pointerId,el);update();
   };
   el.onpointermove=e=>{
@@ -350,7 +390,7 @@ function stick(start){
   }
   const target=camera?pad:el;
   target.onpointerdown=e=>{
-    if(owner!==null||physical!==null||paused()||!host)return;
+    if(owner!==null||hideTouch||paused()||!host)return;
     if(camera){
       if(e.target!==pad||!layoutMode()||e.clientX<viewport[0]*2/3||
         (viewport[1]>viewport[0]&&e.clientY<viewport[1]/2))return;
@@ -371,13 +411,12 @@ stick(1);stick(3);
 const dpad=document.createElement('div');dpad.id='dpad';add(dpad,'dpad');
 ['A','B','X','Y','L3','R3','L','R','ZL','ZR','＋','−','◀','▲','▶','▼'].forEach((name,i)=>button(i,name));
 pad.hidden=true;
-function choose(index){
+function choose(hidden){
   for(const stick of sticks)stick.release();
-  reset();physical=index;
-  pad.hidden=index!==null||!host;
-  $('edit').disabled=index!==null||!host;describe();
-  $('mode').textContent=index===null?'手把':'觸控';
-  $('status').textContent=index===null?'P2 ・ 觸控':'P2 ・ 手把';
+  reset();hideTouch=hidden;
+  pad.hidden=hidden||!host;
+  $('edit').disabled=hidden||!host;describe();
+  $('mode').textContent=hidden?'顯示觸控':'隱藏觸控';
 }
 function pads(){
   try{return navigator.getGamepads?Array.from(navigator.getGamepads()).filter(g=>g&&g.connected&&g.mapping==='standard'):[]}
@@ -397,28 +436,12 @@ function controller(g){
 }
 function poll(){
   if(ended)return;
-  if(!document.hidden&&paused())send(blank());
-  else if(!document.hidden){
-    const list=pads();
-    if(!manual&&physical===null){
-      const active=list.find(g=>g.buttons.some(b=>b.pressed));
-      if(active)choose(active.index);
-    }
-    const gamepad=list.find(g=>g.index===physical);
-    if(physical!==null&&!gamepad){choose(null);tip('手把已斷線，已恢復觸控。')}
-    send(gamepad?controller(gamepad):touch);
-  }
+  if(!document.hidden)send(touch);
   raf=requestAnimationFrame(poll);
 }
-$('mode').onclick=()=>{
-  if(physical!==null){manual=true;choose(null);return}
-  manual=false;
-  const g=pads()[0];
-  if(g)choose(g.index);
-  else tip(!navigator.getGamepads?'此網頁無法讀取手把，請使用觸控。':'請先在手機配對手把，並按任一鍵。若未偵測到，請使用 Safari 或觸控。');
-};
+$('mode').onclick=()=>choose(!hideTouch);
 function sound(data){
-  if(quiet||!audio||audio.state!=='running'||data.byteLength!==960||audioAt>audio.currentTime+(fast() ? .08:.14))return;
+  if(room?.stream===2||quiet||!audio||audio.state!=='running'||data.byteLength!==960||audioAt>audio.currentTime+(fast() ? .08:.14))return;
   const pcm=new Int16Array(data), b=audio.createBuffer(1,480,24000), out=b.getChannelData(0);
   for(let i=0;i<480;i++)out[i]=pcm[i]/32768;
   const node=audio.createBufferSource();node.buffer=b;node.connect(audio.destination);
@@ -457,19 +480,19 @@ async function join(){
     timeout=setTimeout(()=>end('連線逾時。請確認 Wi-Fi 允許裝置互通，再索取新邀請。'),18000);
     channel.onopen=()=>{
       if(ended){channel.close();return}
-      clearTimeout(timeout);$('start').hidden=true;$('play').hidden=false;choose(null);queryLayout();poll();
+      clearTimeout(timeout);$('start').hidden=true;$('play').hidden=false;choose(false);queryLayout();poll();
       new ResizeObserver(queryLayout).observe($('play'));
       window.addEventListener('resize',queryLayout);
       timer=setInterval(()=>{if(document.hidden)send(blank(),true);
         else if(performance.now()-lastQuery>(host?1900:350))queryLayout()},200);
-      tip('P2 已連線・點上方 ⋯ 調整手把');
+      tip('已連線・點上方 ⋯ 調整手把');
     };
     channel.onclose=()=>end('房間已關閉或連線中斷，請向朋友索取新邀請。');
     pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')end('無法連線，請確認兩台裝置位於相同 Wi-Fi。')};
     await pc.setLocalDescription(await pc.createOffer());
     const result=await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({key,sdp:pc.localDescription.sdp})});
-    if(!result.ok)throw Error(result.status===403?'邀請已使用或失效，請取得新連結。':'P2 無法加入，請確認房間或手把狀態。');
+    if(!result.ok)throw Error(result.status===403?'邀請已使用或失效，請取得新連結。':'無法加入，請確認房間或手把狀態。');
     await pc.setRemoteDescription({type:'answer',sdp:await result.text()});
   }catch(e){end(e.message.includes('請')?e.message:'無法加入，請在 Safari 開啟新邀請並允許本機網路存取。')}
 }

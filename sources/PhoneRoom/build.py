@@ -39,8 +39,10 @@ def check(app):
         binary = dst / fw.stem
         original = fw / fw.stem
         assert sections(binary) == sections(original)
+        exports = run("nm", "-gU", binary)
+        assert "_dm_room_source" in exports
         assert all(
-            "_dm_vision_" + s in run("nm", "-gU", binary)
+            "_dm_vision_" + s in exports
             for s in ["capture", "pcm", "player"]
         )
         reference = OUT / "frameworks" / fw.name / fw.stem

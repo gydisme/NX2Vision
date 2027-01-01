@@ -16,6 +16,7 @@ def check(folder):
     sources = [
         APP / "PhoneRoomHost.swift",
         SHARED / "Room.swift",
+        SHARED / "Seats.swift",
         SHARED / "RoomServer.swift",
     ]
     keys = {

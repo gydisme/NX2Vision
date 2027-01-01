@@ -78,7 +78,7 @@ def prepare(tid):
               '--framework-name',name,'--header','Gen/framework/objc_namespace.h',
               '--exports','Gen/framework/exported_symbols.txt','../host','../gfx','Sources','framework')
     with (gen/'framework/exported_symbols.txt').open('a') as f:
-        f.write('\n_dm_vision_root\n_dm_vision_physical\n_dm_vision_sound\n_dm_vision_player\n_dm_vision_pcm\n_dm_vision_capture\n')
+        f.write('\n_dm_vision_root\n_dm_vision_physical\n_dm_vision_sound\n_dm_room_source\n_dm_vision_player\n_dm_vision_pcm\n_dm_vision_capture\n')
     (gen/'dm.xcconfig').write_text(config+'\nOTHER_LDFLAGS = $(inherited) $(DM_FRAMEWORKS) '+flags+'\nDM_NS_TAG = '+tag+'\n')
     yml = Path('project-framework.yml').read_text()
     target = yml[yml.index('  DmShellGame:'):yml.index('\nschemes:')]

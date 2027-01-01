@@ -11,11 +11,14 @@ typedef id<MTLTexture> _Nullable (*RoomTarget)(id<MTLDevice>, RoomDone _Nullable
 @property(nonatomic, readonly) BOOL failed;
 @property(atomic, copy, nullable) void (^onInput)(NSData *);
 - (void)answer:(NSString *)sdp reply:(void (^)(NSString * _Nullable))reply;
+- (void)sendControl:(NSData *)message;
+- (void)configureQuality:(BOOL)quality;
 - (void)sendAudio:(NSData *)packet;
 - (void)close;
 @end
 
 int RoomInterfaceType(const char *name);
+void RoomUsePeers(NSArray<RoomPeer *> * _Nullable peers);
 void RoomUsePeer(RoomPeer * _Nullable peer);
 id<MTLTexture> _Nullable RoomNextFrame(id<MTLDevice> device, RoomDone _Nullable __strong * _Nonnull done);
 NS_ASSUME_NONNULL_END

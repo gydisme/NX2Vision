@@ -21,10 +21,11 @@ int RoomInterfaceType(const char *name) {
 }
 
 static os_unfair_lock gate = OS_UNFAIR_LOCK_INIT;
-static RoomPeer *streaming;
-void RoomUsePeer(RoomPeer *peer) {
+static NSArray<RoomPeer *> *streaming;
+void RoomUsePeer(RoomPeer *peer) { RoomUsePeers(peer ? @[peer] : nil); }
+void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     os_unfair_lock_lock(&gate);
-    streaming = peer;
+    streaming = [peers copy];
     os_unfair_lock_unlock(&gate);
 }
 
@@ -40,6 +41,7 @@ void RoomUsePeer(RoomPeer *peer) {
     CFTimeInterval _nextFrame, _nextLayout;
     PhoneLayout *_layout;
     BOOL _poolQuality;
+    _Atomic int _preset;
     os_unfair_lock _frameGate;
     CFTimeInterval _latestReady;
     dispatch_queue_t _video;
@@ -80,7 +82,15 @@ void RoomUsePeer(RoomPeer *peer) {
     if (_pool) CVPixelBufferPoolRelease(_pool);
     if (_cache) CFRelease(_cache);
 }
-- (BOOL)quality { return _layout.quality; }
+- (BOOL)quality { int preset = _preset; return preset ? preset == 2 : _layout.quality; }
+- (void)configureQuality:(BOOL)quality {
+    _preset = quality ? 2 : 1;
+    [_source adaptOutputFormatToWidth:quality ? 1280 : 960 height:quality ? 720 : 540 fps:quality ? 30 : 60];
+}
+- (void)sendControl:(NSData *)message {
+    if (self.connected && _data.bufferedAmount < 3840)
+        [_data sendData:[[LKRTCDataBuffer alloc] initWithData:message isBinary:NO]];
+}
 - (BOOL)connected { return _data.readyState == LKRTCDataChannelStateOpen; }
 - (BOOL)failed {
     return !_pc || !_data || _pc.connectionState == LKRTCPeerConnectionStateFailed ||
@@ -106,7 +116,7 @@ void RoomUsePeer(RoomPeer *peer) {
         });
         return;
     }
-    if (b.data.length != 12) return;
+    if (b.data.length != 12 && b.data.length != 56) return;
     void (^input)(NSData *) = self.onInput;
     if (input) input(b.data);
 }
@@ -145,11 +155,12 @@ void RoomUsePeer(RoomPeer *peer) {
 }
 // Only the host's presentation thread requests textures. Pool exhaustion drops
 // a stream frame rather than blocking game presentation on a slow encoder.
-- (id<MTLTexture>)next:(id<MTLDevice>)device finish:(RoomDone __strong *)finish {
+- (id<MTLTexture>)next:(id<MTLDevice>)device viewers:(NSArray<RoomPeer *> *)viewers finish:(RoomDone __strong *)finish {
     CFTimeInterval now = CACurrentMediaTime();
     if (now < _nextFrame) return nil;
-    BOOL quality = _layout.quality;
-    double period = 1. / (quality ? 30 : 60);
+    BOOL quality = NO, fast = NO;
+    for (RoomPeer *p in viewers) { if (p.quality) quality = YES; else fast = YES; }
+    double period = 1. / (fast ? 60 : 30);
     _nextFrame = MAX(now + period * 0.5, _nextFrame + period);
     int width = quality ? 1280 : 960, height = quality ? 720 : 540;
     if (_pool && _poolQuality != quality) {
@@ -182,11 +193,13 @@ void RoomUsePeer(RoomPeer *peer) {
             os_unfair_lock_lock(&self->_frameGate);
             BOOL latest = now == self->_latestReady;
             os_unfair_lock_unlock(&self->_frameGate);
-            if (latest && self.connected) {
+            if (latest) {
                 LKRTCCVPixelBuffer *buffer = [[LKRTCCVPixelBuffer alloc] initWithPixelBuffer:pixels];
                 LKRTCVideoFrame *frame = [[LKRTCVideoFrame alloc] initWithBuffer:buffer
                     rotation:LKRTCVideoRotation_0 timeStampNs:(int64_t)(now*1e9)];
-                [self->_source capturer:self->_capturer didCaptureVideoFrame:frame];
+                for (RoomPeer *p in viewers) {
+                    if (p.connected) [p->_source capturer:p->_capturer didCaptureVideoFrame:frame];
+                }
             }
             CVPixelBufferRelease(pixels);
         });
@@ -197,7 +210,7 @@ void RoomUsePeer(RoomPeer *peer) {
 
 id<MTLTexture> RoomNextFrame(id<MTLDevice> device, RoomDone __strong *done) {
     if (!os_unfair_lock_trylock(&gate)) return nil;
-    RoomPeer *peer = streaming;
+    NSArray<RoomPeer *> *viewers = streaming;
     os_unfair_lock_unlock(&gate);
-    return [peer next:device finish:done];
+    return [viewers.firstObject next:device viewers:viewers finish:done];
 }

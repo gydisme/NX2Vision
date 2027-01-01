@@ -51,9 +51,9 @@ import WebKit
             if(e.data.byteLength===960){log('PCM 960');channel.removeEventListener('message',check)}
           });
           const g={index:0, mapping:'standard', connected:true, buttons:[{pressed:true}], axes:[.5,-.75,0,0]};
-          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[g]});
+          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[g,{...g,index:2,buttons:[{}, {pressed:true}]}]});
           const tap=()=>{
-            if(physical!==null||!host){setTimeout(tap,200);return}
+            if(hideTouch||!host){setTimeout(tap,200);return}
             log('touch test');
             const a=document.querySelector('[data-index="0"]');
             const check=(ok,tag)=>{if(!ok)throw Error(tag)};
@@ -86,7 +86,7 @@ import WebKit
             a.dispatchEvent(new PointerEvent('pointerdown',{pointerId:9}));
             log('touch sent '+touch[0]);
             setTimeout(()=>a.dispatchEvent(new PointerEvent('pointerup',{pointerId:9})),140);
-          };setTimeout(tap,2200);
+          };setTimeout(()=>{try{tap()}catch(e){log("error "+e.message)}},2200);
           setTimeout(()=>{log('before disconnect '+document.getElementById('status').textContent+' sent='+seq);g.connected=false},1700);
           fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({key,sdp:pc.localDescription.sdp})}).then(r=>log('replay '+r.status));
@@ -158,10 +158,10 @@ import WebKit
       Self.instance.peer = p
       p.onInput = { data in
         DispatchQueue.main.async {
-          var pad = RemotePad()
+          var pad = DeviceInput()
           if pad.receive(data, now: 0) {
-            if pad.state.has(.b), pad.state.left.y > 0.7 { Self.instance.gotInput = true }
-            if pad.state.has(.a) { Self.instance.gotTouch = true }
+            if pad.pads[1].has(.b), pad.pads[1].left.y > 0.7, pad.pads[2].has(.a) { Self.instance.gotInput = true }
+            if pad.pads[0].has(.a) { Self.instance.gotTouch = true }
           }
         }
       }
@@ -175,18 +175,22 @@ import WebKit
     }
     server.start()
     Task {
-      for i in 0..<(measure ? 1000 : 500) {
+      for i in 0..<(measure ? 1000 : 1500) {
         try! await Task.sleep(for: .milliseconds(measure ? 15 : 40))
         if let peer, peer.connected {
+          if i % 10 == 0 {
+            let control = #"{"room":1,"device":1,"slots":[2,3,4,0,0],"stream":0,"tv":false,"paused":false}"#
+            peer.sendControl(Data(control.utf8))
+          }
           self.picture()
           if !measure || i%4 != 0 { peer.sendAudio(Data(count: 960)) }
         }
         if gotAudio && gotVideo && gotReturn && gotInput && gotReplay && gotTouch {
           let status = try! await browser.evaluateJavaScript(
             "document.getElementById('status').textContent")
-          if status as? String == "P2 ・ 觸控" {
+          if (status as? String)?.contains("觸控 P2") == true {
             print(
-              "PASS: WebKit, H.264 960x540 -> 1280x720 -> 960x540, PCM packet, one-use link, simulated gamepad, fallback to touch")
+              "PASS: WebKit, H.264 960x540 -> 1280x720 -> 960x540, PCM packet, one-use link, two simulated gamepads, disconnect and touch")
             if let dest = ProcessInfo.processInfo.environment["NX_TEST_SNAPSHOT"] {
               let image = try! await browser.takeSnapshot(configuration:nil)
               let data = NSBitmapImageRep(data:image.tiffRepresentation!)!.representation(using:.png,properties:[:])!

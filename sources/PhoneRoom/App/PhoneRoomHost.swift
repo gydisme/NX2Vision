@@ -1,5 +1,6 @@
 import Observation
 import UIKit
+import SwiftUI
 
 private func menuText(_ english: String) -> String {
   NSLocalizedString(english, tableName: "RoomMenu", comment: "")
@@ -18,6 +19,7 @@ private func menuText(_ english: String) -> String {
   private weak var sheet: UIActivityViewController?
   private var pendingShare: Task<Void, Never>?
   private var lastURL: URL?
+  private weak var manager: UIViewController?
   private var joined = false
   private var search: Task<Void, Never>?
 
@@ -66,61 +68,50 @@ private func menuText(_ english: String) -> String {
     observe()
   }
 
+  private func showManager() {
+    guard let root = gear?.window?.rootViewController, root.presentedViewController == nil else { return }
+    let view = RoomPanel(resume: { [weak self] in self?.manager?.dismiss(animated:true) },
+                         share: { [weak self] url in self?.share(url) }, room:room)
+    let panel = UIHostingController(rootView:view)
+    panel.modalPresentationStyle = .formSheet
+    panel.preferredContentSize = CGSize(width:610,height:660)
+    manager = panel
+    root.present(panel,animated:true)
+  }
+
   private func section() -> UIMenu {
-    let item: UIMenuElement
-    if !room.open {
-      let invite = UIAction(title: menuText("Invite via AirDrop"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+    let manage = UIAction(title:menuText("Controllers & Displays"), image: UIImage(systemName:"gamecontroller.fill")) { [weak self] _ in
+      self?.showManager()
+    }
+    manage.subtitle = room.connected ? "Safari · \(room.guests.count) / \(SeatMap.maxGuests)" : "P1 – P8"
+    var items: [UIMenuElement] = [manage]
+    if !room.open && room.guests.count < SeatMap.maxGuests {
+      let invite = UIAction(title:menuText("Invite via AirDrop"),image:UIImage(systemName:"square.and.arrow.up")) { [weak self] _ in
         self?.room.prepareInvite()
       }
       invite.subtitle = room.status.isEmpty ? menuText("Play together on the same Wi-Fi") : room.status
-      item = invite
-    } else if room.connected {
-      item = connectedMenu()
-    } else if let url = room.invite {
-      item = waitingMenu(url)
-    } else {
-      item = UIMenu(title: room.status.isEmpty ? menuText("Preparing invitation…") : room.status,
-                    subtitle: menuText("Local multiplayer"), image: UIImage(systemName: "hourglass"),
-                    children: [closeAction()])
+      items.append(invite)
+    } else if room.open {
+      var actions = [UIAction]()
+      if let url = room.invite {
+        actions.append(UIAction(title: menuText("Share again")) { [weak self] _ in self?.share(url) })
+        actions.append(UIAction(title: menuText("Copy invitation link")) { [weak self] _ in
+          guard self?.room.invite == url else { return }
+          UIPasteboard.general.setItems([["public.utf8-plain-text":url.absoluteString]],
+            options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(300)])
+        })
+      }
+      actions.append(UIAction(title:menuText("Cancel"),attributes:.destructive) { [weak self] _ in self?.room.cancelInvite() })
+      items.append(UIMenu(title:room.status,subtitle:menuText("One use within 5 minutes"),
+                          image:UIImage(systemName:"person.badge.clock"),children:actions))
     }
-    return UIMenu(title: "", identifier: Self.sectionID, options: .displayInline, children: [item])
-  }
-
-  private func closeAction() -> UIAction {
-    let title = room.connected ? menuText("Disconnect P2") : menuText("Close room")
-    return UIAction(title: title, image: UIImage(systemName: "xmark.circle"),
-                    attributes: .destructive) { [weak self] _ in
-      self?.room.close()
-    }
-  }
-
-  private func waitingMenu(_ url: URL) -> UIMenu {
-    let share = UIAction(title: menuText("Share again"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
-      self?.share(url)
-    }
-    let copy = UIAction(title: menuText("Copy invitation link"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-      guard self?.room.invite == url else { return }
-      UIPasteboard.general.setItems([["public.utf8-plain-text": url.absoluteString]],
-        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
-    }
-    return UIMenu(title: menuText("Waiting for P2"), subtitle: menuText("One use within 5 minutes"),
-                  image: UIImage(systemName: "person.badge.clock"), children: [share, copy, closeAction()])
-  }
-
-  private func connectedMenu() -> UIMenu {
-    let mode = room.quality ? menuText("High quality · 720p30") : menuText("Low latency · 540p60")
-    let stream = UIAction(title: mode, image: UIImage(systemName: "rectangle.on.rectangle"),
-                          attributes: .disabled) { _ in }
-    stream.subtitle = menuText("Adjust in Safari on the guest’s phone (⋯)")
-    let subtitle = room.route == 1 ? mode : room.status
-    return UIMenu(title: menuText("P2 connected"), subtitle: subtitle,
-                  image: UIImage(systemName: "person.2.fill"), children: [stream, closeAction()])
+    return UIMenu(title:"",identifier:Self.sectionID,options:.displayInline,children:items)
   }
 
   private func observe() {
     // Avoid rebuilding UIKit menus on gamepad packets.
     withObservationTracking {
-      _ = (room.open, room.invite, room.connected, room.status, room.route, room.quality)
+      _ = (room.open, room.invite, room.connected, room.status, room.guests.count)
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self, Self.current === self else { return }
@@ -173,10 +164,14 @@ private func menuText(_ english: String) -> String {
   private func presentShare(_ url: URL) -> Bool {
     if let sheet, sheet.presentingViewController != nil && !sheet.isBeingDismissed { return true }
     guard let gear,
-          let root = gear.window?.rootViewController, root.presentedViewController == nil else { return false }
+          let base = gear.window?.rootViewController else { return false }
+    let root = manager ?? base
+    guard root.presentedViewController == nil, root.view.window != nil else { return false }
     let panel = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    panel.popoverPresentationController?.sourceView = gear
-    panel.popoverPresentationController?.sourceRect = gear.bounds
+    let anchor = manager?.view ?? gear
+    panel.popoverPresentationController?.sourceView = anchor
+    panel.popoverPresentationController?.sourceRect = anchor === gear ? gear.bounds :
+      CGRect(x:anchor.bounds.midX,y:anchor.bounds.maxY-40,width:1,height:1)
     sheet = panel
     root.present(panel, animated: true) { [weak self] in
       if self?.room.invite != url { self?.dismissShare() }
@@ -194,7 +189,7 @@ private func menuText(_ english: String) -> String {
   }
 
   @objc static func active(_ enabled: Bool) { current?.room.active = enabled }
-  @objc static func background() { current?.room.close() }
+  @objc static func background() { current?.room.cancelInvite() }
   @objc static func stop() {
     guard let host = current else { return }
     current = nil

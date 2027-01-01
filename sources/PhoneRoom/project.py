@@ -6,7 +6,8 @@ import plistlib
 import re
 import shutil
 
-from hosts import HERE, OUT, SHELL, V, library, replace_one, run
+from hosts import HERE, OUT, SHELL, V, library, run
+from port import replace_one
 
 
 def limit_slices(root, arch):
@@ -110,7 +111,7 @@ def shell(source):
 
 def controller_page():
     page = (V / "App/Controller.html").read_text()
-    return page.replace("Vision Pro", "主機 iPhone").replace("NX2Vision", "NX2Apple")
+    return page.replace("Vision Pro", "主機").replace("NX2Vision", "NX2Apple")
 
 
 def generate(dest, use_staged=False):
@@ -147,6 +148,7 @@ def generate(dest, use_staged=False):
     shutil.copytree(HERE / "App", local, dirs_exist_ok=True)
     for name in [
         "Room.swift",
+        "Seats.swift",
         "RoomServer.swift",
         "RoomProtocol.swift",
         "Pad.swift",
@@ -182,7 +184,7 @@ def generate(dest, use_staged=False):
         )
         template = re.sub(
             "(?m)^        NSLocalNetworkUsageDescription: .*$",
-            '        NSLocalNetworkUsageDescription: "Share gameplay and audio with a second player on your Wi-Fi network."',
+            '        NSLocalNetworkUsageDescription: "Share gameplay and audio with other players on your Wi-Fi network."',
             template,
         )
     else:

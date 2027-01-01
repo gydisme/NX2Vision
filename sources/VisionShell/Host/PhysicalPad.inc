@@ -16,13 +16,14 @@ int dm_vision_physical(int active) {
         if (paused) pads_release();
         else pads_reread();
     }
-    if (!g_slots.owner[0]) return -1;
+    int slot = roomManaged ? roomPrimary(0)-2 : 0;
+    if (slot < 0 || slot >= DM_PLAYERS || !g_slots.owner[slot]) return -1;
     if (paused) return 0;
-    if (g_held[0]) {
-        read_pad(g_held[0]);
+    if (g_held[slot]) {
+        read_pad(g_held[slot]);
     } else {
         for (s2_pad *d = dm_switch2_pads(); d; d = d->next)
-            if (s2pad_player(d) == 0) { s2pad_read(d); break; }
+            if (s2pad_player(d) == slot) { s2pad_read(d); break; }
     }
     return (int)(visionKeys & 0xffff);
 }

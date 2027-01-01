@@ -13,8 +13,8 @@ def sections(file):
                 result[segment,name] = hashlib.sha256(f.read(int(size,16))).hexdigest()
     return result
 
-def check_app():
-    app = OUT/'dd/Build/Products/Release-xros/NX2Vision.app'
+def check_app(derived="dd"):
+    app = OUT/derived/'Build/Products/Release-xros/NX2Vision.app'
     info = plistlib.loads((app/'Info.plist').read_bytes())
     assert 'NSHandsTrackingUsageDescription' not in info and info['UIDeviceFamily'] == [7]
     exe = app/info['CFBundleExecutable']
@@ -36,7 +36,7 @@ def check_app():
         exe = fw/fw.stem
         assert 'platform VISIONOS' in run('xcrun','vtool','-show-build',exe)
         exports = run('nm','-gU',exe)
-        for symbol in ('dm_glue_version','dmgame_image_marker','dm_glue_start_game','dm_glue_focus_event','dm_vision_root','dm_vision_physical','dm_vision_sound','dm_vision_player','dm_vision_pcm','dm_vision_capture'):
+        for symbol in ('dm_glue_version','dmgame_image_marker','dm_glue_start_game','dm_glue_focus_event','dm_vision_root','dm_vision_physical','dm_vision_sound','dm_vision_player','dm_room_source','dm_vision_pcm','dm_vision_capture'):
             assert '_'+symbol in exports
         data = sections(exe)
         assert data and data == sections(original/fw.stem)

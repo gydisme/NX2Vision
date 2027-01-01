@@ -13,6 +13,89 @@ def replace_one(text, before, replacement):
 def insert(text, before, addition):
     return replace_one(text, before, addition + before)
 
+def room_hooks(engine, s, vision=False, dock=False):
+    s = s.replace('dm_pad_set_player(', 'roomPhysical(').replace('dm_input_set(', 'roomTouch(')
+    s = s.replace('dm_pad_players(', 'roomPlayers(')
+    s = replace_one(s, '#include "motion_apple.h"', """#include <stdatomic.h>
+static void roomPadMotion(int, const float *, const float *);
+static void roomPadClear(int);
+#define dm_motion_set roomPadMotion
+#define dm_motion_clear roomPadClear
+#include "motion_apple.h"
+#undef dm_motion_set
+#undef dm_motion_clear""")
+    s = insert(s, 'static void publish(void) {', host('RoomRouting'))
+    s = replace_one(s, 'dm_motion_set_switch(0, as, ws);', 'roomSensor(1, as, ws);')
+    s = insert(s, 'static const dm_switch2_front g_s2front =', """
+static int roomSwitchSlot(s2_pad *d) {
+    int slot = s2pad_player(d);
+    return roomManaged && slot >= 0 ? roomSeat(slot+2) : slot;
+}
+""")
+    s = replace_one(s,'s2pad_read, s2pad_player, s2pad_blocked','s2pad_read, roomSwitchSlot, s2pad_blocked')
+    s = replace_one(s,'static int s2pad_blocked(void) { return g_s2_off', 'static int s2pad_blocked(void) { return roomPaused || g_s2_off')
+    s = replace_one(s, '*a = *b = 0;', '''*a = *b = 0;
+    for (int i = 0; i < DM_PLAYERS; ++i) {
+        *a |= !!((roomRemote[0][i] | roomRemote[1][i]) & DM_BTN_A); *b |= !!((roomRemote[0][i] | roomRemote[1][i]) & DM_BTN_B);
+    }''')
+    s = replace_one(s, 'static void pads_release(void) {', '''static void pads_release(void) {
+    memset(roomRemote, 0, sizeof roomRemote);
+    if (roomManaged) dm_room_clear();''')
+    marker = '    if (cp_poll()) return;   // the controller applet'
+    if s.count(marker) != 2: raise ValueError('Review controller callbacks')
+    s = s.replace(marker, '''    uint64_t mapped = pad_map_apply(&g_padmap, m);
+    roomEdges[p] |= mapped & ~roomHeld[p]; roomHeld[p] = mapped;
+    if (roomManaged && (roomPaused || roomSeat(p+2) < 0)) return;
+''' + ('''    if (visionPaused) return;
+    if ((roomManaged ? roomSeat(p+2) : p) == 0) visionKeys = mapped;
+''' if vision else '') + marker)
+    if not vision:
+        keyboard = '_kbHidden' if 'BOOL hidden = _padConnected || _kbHidden;' in s else '_keyboard != nil'
+        s = replace_one(s, f'BOOL hidden = _padConnected || {keyboard};',
+                        f'BOOL hidden = roomManaged ? roomSeat(1) < 0 : _padConnected || {keyboard};')
+        if keyboard != '_kbHidden':
+            s = replace_one(s, '(_padOff && _layout.onTV)', '(_padOff && _layout.onTV && !roomManaged)')
+    hid = Path('../host/hle_hid.c')
+    h = (engine/'dm/host/hle_hid.c').read_text()
+    h = replace_one(h, 'static uint32_t merged_players(void) {', 'static uint32_t physical_merge(void) {')
+    h = replace_one(h, 'static uint64_t single_joy_fold(uint32_t style, uint64_t buttons, int32_t a[4]) {',
+                    'static uint64_t room_fold(uint32_t style, uint64_t buttons, int32_t a[4], int horiz) {')
+    h = replace_one(h, '    int horiz = atomic_load_explicit(&g_hold_type, memory_order_relaxed) == JOY_HOLD_HORIZONTAL;', '')
+    h = replace_one(h, 'b = single_joy_fold(shown, b, a);', """if (!roomManaged || !joy_active(pl)) {
+            b = room_fold(shown,b,a,atomic_load(&g_hold_type) == JOY_HOLD_HORIZONTAL);
+        } else if (shown == STYLE_JOYRIGHT) {
+            a[2] = a[0]; a[3] = a[1]; a[0] = a[1] = 0;
+        }""")
+    h = h.replace('!p && g_phone_mode', '!roomManaged && !p && g_phone_mode')
+    h += host('RoomHid')
+    hid.write_text(insert(h, 'static uint32_t pad_sources(int p) {', '''
+static _Atomic int roomManaged;
+void dm_room_managed(int on) { roomManaged = on; }
+int dm_room_reported(int p) { return reported(p); }
+void dm_room_clear(void) {
+    dm_input_set(0,0,0,0,0);
+    atomic_store(&g_latch,0); atomic_store(&g_peek_latch,0);
+    for (int i = 0; i < DM_PLAYERS; ++i) {
+        dm_pad_set_player(i,0,0,0,0,0);
+        atomic_store(&g_pad_latch[i],0);
+    }
+}
+static uint32_t merged_players(void) { return roomManaged ? 0 : physical_merge(); }
+'''))
+    remote = replace_one(host('RoomPad'), '// ROOM_CATEGORY', """
+    NSString *profile = g_held[slot].productCategory;
+    if ([profile isEqualToString:@"Nintendo Switch Joy-Con (L)"]) *buttons |= 1ull << 34;
+    if ([profile isEqualToString:@"Nintendo Switch Joy-Con (R)"]) *buttons |= 1ull << 35;""")
+    remote = replace_one(remote, '// ROOM_DOCK', """static int roomDocked;
+        extern void dm_set_opmode(int);
+        int needsDock = (modes & 3) || (ROOM_RHYTHM && (mask & ~1u));
+        if (needsDock && dm_opmode() == 0) {
+            roomDocked = 1; dm_set_opmode(1); dm_gamepad_opmode_changed();
+        } else if (!needsDock && roomDocked) {
+            roomDocked = 0; dm_set_opmode(0); dm_gamepad_opmode_changed();
+        }""".replace('ROOM_RHYTHM', str(int(dock))))
+    return 'void dm_room_clear(void);\n' + s + remote
+
 def port(engine):
     def source(file):
         return (engine/'dm/ios'/file).read_text()
@@ -44,39 +127,13 @@ UIViewController *dm_vision_root(void) { return front_ios_root(); }
     # Keep native game touch/menu interaction, but never create a P1 overlay.
     s = replace_one(s, 'BOOL hidden = _padConnected || _keyboard != nil;', 'BOOL hidden = YES;')
     s = insert(s, 'static void publish(void) {', """
-static char remoteOwner;
-static uint64_t remoteButtons, visionKeys;
+static uint64_t visionKeys;
 static BOOL visionPaused;
 """)
-    s = replace_one(s, 'return waiting || pad_slot_mask(&g_slots) != 0;',
-                  'return waiting || (pad_slot_mask(&g_slots) & (g_slots.owner[1] == &remoteOwner ? ~2u : ~0u)) != 0;')
-    s = replace_one(s, '*a = *b = 0;', '*a = !!(remoteButtons & DM_BTN_A); *b = !!(remoteButtons & DM_BTN_B);')
     # Prompt and game use the same Nintendo label / position mapping.
     s = replace_one(s, '*a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed;',
                     'uint64_t m = pad_map_apply(&g_padmap, dm_pad_face(g)); *a |= !!(m & DM_BTN_A); *b |= !!(m & DM_BTN_B);')
-    marker = "    if (cp_poll()) return;   // the controller applet"
-    if s.count(marker) != 2: raise ValueError("Review physical controller callbacks")
-    s = s.replace(marker, """    if (visionPaused) return;
-    if (p == 0) visionKeys = pad_map_apply(&g_padmap, m);
-""" + marker)
-    s = replace_one(s, 'static void pads_release(void) {', """static void pads_release(void) {
-    visionKeys = 0;
-    if (g_slots.owner[1] == &remoteOwner) { remoteButtons = 0; dm_pad_set_player(1, 0, 0, 0, 0, 0); }""")
-    Path(pad).write_text(s + host('PhysicalPad') + host('RoomPad'))
-    # The stock host folds unreported pads into player one in single-player
-    # titles. Keep a guest isolated while the game waits for multiplayer.
-    hid = Path('../host/hle_hid.c')
-    s = (engine/'dm/host/hle_hid.c').read_text()
-    s = replace_one(s, 'static uint32_t merged_players(void) {', 'static uint32_t physical_merge(void) {')
-    s = insert(s, 'static uint32_t pad_sources(int p) {', """
-static _Atomic int guestConnected;
-void dm_room_guest(int on) { atomic_store(&guestConnected, on); }
-int dm_room_supports_guest(void) { return reported(1); }
-static uint32_t merged_players(void) {
-    return physical_merge() & (atomic_load(&guestConnected) ? ~2u : ~0u);
-}
-""")
-    hid.write_text(s)
+    Path(pad).write_text(room_hooks(engine, s + host('PhysicalPad'), vision=True))
     audio = Path('../host/hle_audio.c')
     s = (engine/'dm/host/hle_audio.c').read_text()
     s = insert(s, 'static OSStatus au_render(', host('RoomAudio'))

@@ -19,6 +19,8 @@ struct Player: View {
   @State private var controller = GameHasController(nil)
   @State private var primary: Int32 = -1
   private var p1Label: String {
+    if let source = room.map.seats[0], source >= 10 { return "P1 · Safari" }
+    if !room.map.sources.isEmpty && room.map.seats[0] == nil { return "P1 · 空位" }
     guard primary >= 0 else { return "P1 請連接實體手把" }
     let pressed = Key.allCases.filter { UInt64(primary) & $0.mask != 0 }.map(\.label)
     return pressed.isEmpty ? "P1 已連線" : "P1 · " + pressed.joined(separator: " ")
@@ -61,7 +63,7 @@ struct Player: View {
   }
   private func showRoom() {
     roomPanel = true
-    room.prepareInvite()
+    room.start()
   }
   @State private var focusLevel = 0
   @State private var error: String?
@@ -156,7 +158,7 @@ struct Player: View {
         if games.isEmpty { Text("未內嵌遊戲框架。") }
       }
       if busy { ProgressView("核對遊戲映像…") }
-      Text("拖曳視窗下方橫條調整距離，拖曳下角調整大小。遊戲中可從電視上方邀請朋友操作 P2。")
+      Text("拖曳視窗下方橫條調整距離，拖曳下角調整大小。遊戲中可從電視上方管理八個座位與邀請朋友。")
         .foregroundStyle(.secondary)
     }.padding(40).disabled(busy)
   }
@@ -169,7 +171,7 @@ struct Player: View {
       Button {
         if roomPanel { resumeGame() } else { showRoom() }
       } label: {
-        Label(room.badge, systemImage: room.open ? "person.2.fill" : "airdrop")
+        Label(room.badge, systemImage: "gearshape.fill")
       }.tint(room.connected ? .mint : nil)
       Button {
         recoverAudio(manual: true)
@@ -211,12 +213,9 @@ struct Player: View {
           sharing = nil
         }
       }
-      .onChange(of: room.connected) {
-        if room.connected { resumeGame() }
-      }
-      .sheet(item: $sharing, onDismiss: resumeGame) { item in
+      .sheet(item: $sharing) { item in
         RoomShare(url: item.url) {
-          if sharing?.id == item.id { resumeGame() }
+          if sharing?.id == item.id { sharing = nil }
         }
       }
       .fileImporter(isPresented: $picker, allowedContentTypes: [.data]) { result in

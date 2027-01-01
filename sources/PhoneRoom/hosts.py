@@ -12,7 +12,7 @@ ROOT = HERE.parents[1]
 V = HERE.parent / "VisionShell"
 sys.path.insert(1, str(V))
 from framework import SHELL, SUPPORT, embed, run, selected
-from port import host, insert, replace_one
+from port import host, insert, room_hooks
 from verify import sections
 
 OUT = ROOT / "build-phone"
@@ -34,27 +34,6 @@ def library():
 def hooks(engine, tid):
     pad = Path("Sources/DmGamepad.m")
     s = (engine / "dm/ios" / pad).read_text()
-    s = insert(
-        s,
-        "static pad_slots g_slots;",
-        "static char remoteOwner;\nstatic uint64_t remoteButtons;\n",
-    )
-    s = replace_one(
-        s,
-        "return waiting || pad_slot_mask(&g_slots) != 0;",
-        "return waiting || (pad_slot_mask(&g_slots) & (g_slots.owner[1] == &remoteOwner ? ~2u : ~0u)) != 0;",
-    )
-    s = replace_one(
-        s,
-        "*a = *b = 0;",
-        "*a = !!(remoteButtons & DM_BTN_A); *b = !!(remoteButtons & DM_BTN_B);",
-    )
-    s = replace_one(
-        s,
-        "static void pads_release(void) {",
-        """static void pads_release(void) {
-    if (g_slots.owner[1] == &remoteOwner) { remoteButtons = 0; dm_pad_set_player(1, 0, 0, 0, 0, 0); }""",
-    )
     s += """
 static int vision_unavailable(void) {
     if (!g_view.window || g_s2_off || front_ios_quit_blocks_input()) return 1;
@@ -62,47 +41,7 @@ static int vision_unavailable(void) {
     return panel && panel.viewIfLoaded.window && !panel.isBeingDismissed;
 }
 """
-    remote = host("RoomPad")
-    # Rhythm Heaven's multiplayer menu expects No.1, not Handheld.
-    # Use the engine's TV transition, restoring the old mode on disconnect.
-    if tid == "0100D9F01D474000":
-        remote = "void dm_set_opmode(int);\nstatic int roomDocked;\n" + remote
-        remote = replace_one(
-            remote,
-            "        dm_room_guest(1);",
-            """        if (dm_opmode() == 0) {
-            roomDocked = 1; dm_set_opmode(1); dm_gamepad_opmode_changed();
-        }
-        dm_room_guest(1);""",
-        )
-        remote = replace_one(
-            remote,
-            "            dm_room_guest(0);",
-            """            dm_room_guest(0);
-            if (roomDocked) { roomDocked = 0; dm_set_opmode(0); dm_gamepad_opmode_changed(); }""",
-        )
-    pad.write_text(s + remote)
-    hid = Path("../host/hle_hid.c")
-    s = (engine / "dm/host/hle_hid.c").read_text()
-    s = replace_one(
-        s,
-        "static uint32_t merged_players(void) {",
-        "static uint32_t physical_merge(void) {",
-    )
-    hid.write_text(
-        insert(
-            s,
-            "static uint32_t pad_sources(int p) {",
-            """
-static _Atomic int guestConnected;
-void dm_room_guest(int on) { atomic_store(&guestConnected, on); }
-int dm_room_supports_guest(void) { return reported(1); }
-static uint32_t merged_players(void) {
-    return physical_merge() & (atomic_load(&guestConnected) ? ~2u : ~0u);
-}
-""",
-        )
-    )
+    pad.write_text(room_hooks(engine, s, dock=tid == "0100D9F01D474000"))
     s = (engine / "dm/host/hle_audio.c").read_text()
     s = insert(s, "static OSStatus au_render(", host("RoomAudio"))
     s = insert(
@@ -208,7 +147,7 @@ def prepare(tid):
         "framework",
     )
     with (gen / "framework/exported_symbols.txt").open("a") as f:
-        f.write("\n_dm_vision_player\n_dm_vision_pcm\n_dm_vision_capture\n")
+        f.write("\n_dm_room_source\n_dm_vision_player\n_dm_vision_pcm\n_dm_vision_capture\n")
     (gen / "dm.xcconfig").write_text(
         config
         + "\nOTHER_LDFLAGS = $(inherited) $(DM_FRAMEWORKS) "

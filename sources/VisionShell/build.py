@@ -88,7 +88,7 @@ def project(games):
         UIApplicationSceneManifest={'UIApplicationSupportsMultipleScenes':True},
         UIFileSharingEnabled=True,LSSupportsOpeningDocumentsInPlace=True,
         NSBluetoothAlwaysUsageDescription='連接遊戲控制器。',NSPhotoLibraryAddUsageDescription='儲存遊戲截圖。',
-        NSLocalNetworkUsageDescription='邀請同一 Wi-Fi 的朋友接收遊戲畫面、聲音及操作第二支手把。',NSBonjourServices=['_http._tcp'],
+        NSLocalNetworkUsageDescription='邀請同一 Wi-Fi 的朋友接收遊戲畫面、聲音並操作手把。',NSBonjourServices=['_http._tcp'],
         GCSupportedGameControllers=[dict(ProfileName='ExtendedGamepad')])
     settings = dict(PRODUCT_BUNDLE_IDENTIFIER=setting('PRODUCT_BUNDLE_IDENTIFIER')+'.vision',DEVELOPMENT_TEAM=setting('DEVELOPMENT_TEAM'),
         PRODUCT_NAME='NX2Vision', ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon', SWIFT_VERSION='5.0', CODE_SIGN_STYLE='Automatic',

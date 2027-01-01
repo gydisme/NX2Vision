@@ -11,6 +11,11 @@ static int (*physical)(int);
 int GamePhysical(int active) { return physical ? physical(active) : -1; }
 typedef int (*RemoteInput)(int,uint64_t,int32_t,int32_t,int32_t,int32_t);
 static RemoteInput remote;
+static const char *(*source)(int, uint64_t *);
+NSString *GameSource(int slot, uint64_t *buttons) {
+    const char *name = source ? source(slot,buttons) : NULL;
+    return name ? ([NSString stringWithUTF8String:name] ?: @"Gamepad") : nil;
+}
 static void (*capture)(RoomTarget);
 static int (*audioPacket)(int16_t *);
 
@@ -27,11 +32,12 @@ BOOL GameHasController(GCController *removing) {
     }
     return NO;
 }
-int GamePlayer2(int connected, uint64_t b, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+int GameSeat(int connected, uint64_t b, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     return remote ? remote(connected,b,lx,ly,rx,ry) : 0;
 }
-void GameStream(RoomPeer *peer) {
-    RoomUsePeer(peer);
+void GameStream(NSArray<RoomPeer *> *peers) {
+    RoomUsePeers(peers);
+    BOOL peer = peers.count > 0;
     if (capture) capture(peer ? RoomNextFrame : NULL);
     if (!peer && audioPacket) audioPacket(NULL);
 }
@@ -50,6 +56,7 @@ static void restore(void) {
     GameStream(nil);
     capture = NULL;
     remote = NULL;
+    source = NULL;
     audioPacket = NULL;
     focus = NULL;
     physical = NULL;
@@ -107,6 +114,7 @@ UIViewController *StartGame(NSURL *fw, NSDictionary<NSString *,NSString *> *env,
     focus = (dm_glue_focus_fn)dlsym(handle,"dm_glue_focus_event");
     soundOutput = (int (*)(int))dlsym(handle,"dm_vision_sound");
     physical = (int (*)(int))dlsym(handle,"dm_vision_physical");
+    source = dlsym(handle,"dm_room_source");
     remote = (RemoteInput)dlsym(handle,"dm_vision_player");
     capture = (void (*)(RoomTarget))dlsym(handle,"dm_vision_capture");
     audioPacket = (int (*)(int16_t *))dlsym(handle,"dm_vision_pcm");

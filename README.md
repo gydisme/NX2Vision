@@ -1,33 +1,42 @@
 # NX2Vision
 
-**One Vision Pro. An iPhone for Player 2.**
-An unofficial visionOS and iPhone extension for NX2Apple by [@gydisme](https://github.com/gydisme) · [繁體中文說明](sources/VisionShell/README.md)
+**One game, up to eight players.** Host on Apple Vision Pro, iPhone or iPad. Friends can see the game, hear the audio and play in iPhone Safari.
 
-I wanted to play with someone sitting next to me. With a headset on, even handing them a second controller left one question. How would they see the game?
+An independent NX2Apple extension by [@gydisme](https://github.com/gydisme) · [Releases](https://github.com/gydisme/NX2Vision/releases) · [繁體中文說明](sources/VisionShell/README.md)
 
-NX2Vision gives the second player a view of the game in Safari, with audio and touch controls. The host runs a native visionOS window and uses a physical controller. The guest needs an iPhone on the same Wi-Fi and an invitation. Only the host needs a local build.
+## Why I built it
 
-**Personal experiment · source snapshot · no ongoing support.** I made this for fun. I have no plans to maintain it, and I can’t promise fixes, compatibility updates, installation help, or replies to issues and pull requests. Please keep extension-specific questions out of the upstream trackers.
+I had one Vision Pro and wanted to play with a friend sitting next to me. I could hand them a controller, but how would they see the game? I built a way to share the game window with their phone. Now we can also play around a TV, mix physical controllers with touch controls and switch seats between rounds.
 
-## Choose a host
+**Personal experiment · source preview.** I made this for fun. I have no plans to maintain it and can’t promise fixes, compatibility updates, installation help or replies. Please keep extension questions out of the upstream trackers.
 
-| Host | How to invite Player 2 |
+## Play together
+
+Only the host needs a local build. Pick a game that supports local multiplayer. Keep the host in the foreground and connect everyone to the same trusted Wi-Fi network.
+
+| Host | Invite a friend |
 | --- | --- |
-| Apple Vision Pro | Use **AirDrop 邀請** in the game window. See the [visionOS build](#build-on-your-mac). |
-| iPhone | Open the game’s gear menu and choose **Invite via AirDrop**. See the [iPhone build and controls](sources/PhoneRoom/README.md). |
+| [Apple Vision Pro](#build-on-your-mac) | Connect a physical controller. Open the gear above the game window and use the AirDrop button at the bottom. |
+| [iPhone or iPad](sources/PhoneRoom/README.md) | Open the in-game gear and choose **Invite via AirDrop**. Use **Controllers & Displays** to manage players. |
 
-The guest only needs Safari on an iPhone. Both options support one guest.
+1. Share one invitation per device. Each link works once and expires after five minutes. Up to seven guest phones can join.
+2. Have each friend open their link in Safari and tap the large mint-green button. The guest page and visionOS controls are in Traditional Chinese. The iOS host menu follows the app language.
+3. Press a button to identify a controller. Drag it to P1 through P8, or tap the controller and then a seat. Drag between occupied seats to swap. Close the panel to resume input, then enter the game's local multiplayer mode.
+4. For a shared TV, start Screen Mirroring from Control Center. Choose **Controller only** for anyone watching that screen. Once three guests have video enabled, new guests default to controls only. You can change each guest’s setting independently.
 
-## Play on Vision Pro
+**Eight seats are shared across all devices.** The game determines the actual player limit. One guest phone can supply touch controls and up to four standard controllers if Safari exposes them. Each guest can use the page’s **⋯** menu to adjust the layout, audio or fullscreen view.
 
-1. Pair a physical controller with Apple Vision Pro. Open a locally built title that supports two players on the same system. Position and resize the game window.
-2. Choose **AirDrop 邀請**. Send the invitation to one friend. The link expires in five minutes and works once.
-3. On the iPhone, open the link in Safari and tap **加入遊戲**. Enter the game's local two-player mode. The guest can use touch controls or a standard controller if Safari exposes one.
-4. In **⋯**, the guest can adjust the layout, mute audio, or switch between 540p at up to 60 fps and 720p at up to 30 fps. Fullscreen falls back to the available browser area when necessary.
+## Joy-Con and motion
 
-AirDrop delivers the invitation. WebRTC carries the stream and controls over the LAN. The host shares the game surface and game audio. No camera, microphone, hand tracking or separate pairing service is required. Keep the host active.
+Choose Pro, Joy-Con L, Joy-Con R or Joy-Con L + R beside a controller. When the host sees two separate devices, open the left controller’s menu and choose **Pair with right Joy-Con**. Use **Separate Joy-Con** to split them again. If the OS reports a single combined controller, choose L + R.
 
-**Use a trusted private Wi-Fi network.** The initial page and signaling use local HTTP. Someone who gets the link could join before your friend. Keep it private and close the room when finished. Local network access and direct device-to-device communication must be allowed.
+For independent motion, connect both controllers directly to the host. Move each one and check for a green waveform. Hold still and choose **Recenter motion** to reset the seat’s motion history. Only sensors exposed by the OS are available. A combined device with one sensor shares its readings across both halves. Safari sends buttons and sticks only.
+
+## Privacy and performance
+
+AirDrop delivers the invitation. WebRTC carries the game picture, audio and inputs over the LAN. The host shares only the game surface and audio. No camera, microphone or hand tracking is required. The initial page and signaling use local HTTP. Keep links private because anyone on the network with a link could join first.
+
+Video targets 540p at up to 60 fps or 720p at up to 30 fps. Fullscreen falls back to the available browser area. More video streams increase host and network load.
 
 ## Build on your Mac
 
@@ -49,26 +58,26 @@ open build-vision/project/NX2Vision.xcodeproj
 
 The builder copies the matching local engine into `build-vision/`, applies visionOS adapters there, compiles shaders and builds an unsigned app. It also downloads [LiveKitWebRTC 150.7871.10](https://github.com/livekit/webrtc-xcframework/releases/tag/150.7871.10) and checks the archive digest. Keep generated builds private. They can contain game-specific executable code, shaders and other local data.
 
-In Xcode, select your own signing team and paired headset. The generated bundle identifier adds `.vision` to your local iOS identifier, so it uses a separate data container. Choose a unique identifier if necessary. Run the app, then select your matching local image with **選取 .img 遊玩**. The build accepts multiple space-separated IDs if their host layouts agree. If you change engine versions, move the previous build directory aside and rebuild.
+In Xcode, select your own signing team and paired headset. The generated bundle identifier adds `.vision` to your local iOS identifier, so it uses a separate data container. Choose a unique identifier if necessary. Run the app, then use the .img picker in the library to select your matching local image. The build accepts multiple space-separated IDs if their host layouts agree. If you change engine versions, move the previous build directory aside and rebuild.
 
 ## What has been tested
 
 - Based on [NX2Apple 1.5.9](https://github.com/LNPANDY/NX2Apple/commit/8d13f1071af87a2a6fd60fc5b91427953b451b43). The local test setup used NX2Apple for Mac 1.5.5, Xcode 27.3 and a matching installed engine. The deployment target is visionOS 26. Other combinations may need changes.
-- Earlier development builds ran on an M2 Vision Pro. A guest connected and sent controls from a phone. The final source snapshot has been checked with an unsigned visionOS build and synthetic WebKit tests on Mac.
-- Two-player input across a full game, audio recovery, latency on a real network and other headsets still need testing. Frame rates are targets. A single-player game stays single-player.
+- Development builds were installed on an M2 Vision Pro, iPhone and iPad mini. Automated tests covered seven simulated guests, the guest limit, paired inputs on P8, controller reassignment, disconnects and WebKit video and audio transport.
+- Eight people playing together and independent motion in a real Joy-Con game still need hardware testing. No frame rate or latency is guaranteed.
 
-After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
+Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
 
 ## Credits and scope
 
-The native visionOS window, iPhone hosting, local build adapters, audio recovery, invitation flow, streaming and Safari controls in this fork are by [@gydisme](https://github.com/gydisme), with AI-assisted development. They build on [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [nxnative](https://github.com/seedds/nxnative). Thanks to their authors and contributors. This is an independent project.
+The native visionOS window, iPhone and iPad hosting, controller assignment and motion routing, local build adapters, audio recovery, invitation flow, streaming and Safari controls in this fork are by [@gydisme](https://github.com/gydisme), with AI-assisted development. They build on [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [nxnative](https://github.com/seedds/nxnative). Thanks to their authors and contributors. This is an independent project.
 
 [MIT License](LICENSE) · [Upstream and dependency notices](NOTICE)
 
 ## 繁體中文
 
-我只有一台 Vision Pro，但想和坐在旁邊的朋友一起玩。所以我做了這個擴充，讓朋友用 iPhone 的 Safari 看到同一局畫面、聽到聲音，還能當第二位玩家。主機使用實體手把，雙方須連上同一個可信任的 Wi-Fi，遊戲本身也要支援本機雙人。
+我只有一台 Vision Pro，想和身旁的朋友一起玩。即使多給他一支手把，他還是看不到遊戲畫面。於是我做了這個擴充，讓朋友用 iPhone 的 Safari 看畫面、聽聲音、一起操作。
 
-也可以[用 iPhone 開房](sources/PhoneRoom/README.md)，從遊戲齒輪第一項送出 AirDrop 邀請，朋友用另一支 iPhone 的 Safari 加入。主機齒輪跟隨 App 語言，朋友端網頁維持繁體中文。
+現在也可以[用 iPhone 或 iPad 開房](sources/PhoneRoom/README.md)。主機與最多七台訪客共用 P1 到 P8，可拖曳換位、拆分或配對 Joy-Con。看同一台電視時可選「純手把」。實際人數依遊戲而定。需要左右獨立體感時，請將兩支手把直接連到主機。八人同時遊玩與真機雙持體感還需要實測。
 
 這是 [@gydisme](https://github.com/gydisme) 出於興趣製作的非官方作品。只分享這次的原始碼快照，沒有持續維護計畫，不保證未來更新、修錯、版本相容性或個別技術支援。[建置與操作說明](sources/VisionShell/README.md)

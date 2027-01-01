@@ -1,27 +1,20 @@
-# Host a local two-player game on iPhone
+# Host on iPhone or iPad
 
-One iPhone runs the game. A second iPhone joins in Safari with video, audio and controls. The game must already support two players on the same system. This is an experimental source snapshot by [@gydisme](https://github.com/gydisme), shared under the [MIT license](../../LICENSE) with no commitment to future updates or support.
+One host runs a local multiplayer game. Up to seven guest phones can join in Safari. All devices share eight player seats, subject to the game’s own limit. This is an experimental source snapshot by [@gydisme](https://github.com/gydisme), shared under the [MIT license](../../LICENSE) with no commitment to future updates or support.
 
 ## Play
 
-1. Connect both phones to the same trusted Wi-Fi network. Keep the host app in the foreground.
-2. On the host, open a game and tap the gear. Choose **Invite via AirDrop** and allow local network access. Send the link to one friend.
-3. On the other phone, open the link in Safari and tap **加入遊戲**. Each invitation works once and expires after five minutes. Enter the game's local two-player mode.
-4. Player 1 uses the host's controls. Player 2 can use touch or a compatible controller if Safari exposes it.
+1. Connect everyone to the same private Wi-Fi. Keep the host app in the foreground. Open the game’s gear and choose **Invite via AirDrop**. Allow local network access.
+2. Send a separate invitation to each phone. Each link works once within five minutes. The guest opens it in Safari and taps the large mint-green button. The web page is in Traditional Chinese.
+3. Open **Controllers & Displays** on the host. Press a button to identify a device. Drag it to a seat, or tap a controller and then a seat. You can swap players or put a device on standby. While editing, input is suspended but the game clock may keep running.
+4. The first physical controller on a device normally takes over its touch seat. You can give touch its own seat manually. After a manual assignment, place new controllers on that device yourself. Close the panel before entering the game’s multiplayer menu.
 
-The original gear can still be dragged. There is no extra button over the gamepad.
+## Controllers and displays
 
-| Gear | First item | Available actions |
-| --- | --- | --- |
-| Default | Invite via AirDrop | Open the system share sheet |
-| Blue | Waiting for P2 | Share again, copy the invitation link or close the room |
-| Green | P2 connected | Check controller status and the guest's stream setting, or disconnect P2 |
-
-Canceling the share sheet keeps the invitation available. Joining closes the sheet. Leaving the game or moving the host app to the background closes the room.
-
-On the guest phone, tap **⋯** in the web page to adjust controls, mute, enter fullscreen or select a stream preset. Low latency targets 540p at up to 60 fps. High quality targets 720p at up to 30 fps. The gear shows the selected preset. Actual performance varies. Fullscreen may be limited to the browser viewport.
-
-The gear follows the ten languages in the NX2Apple host catalog and falls back to English. The Safari controls remain in Traditional Chinese.
+- Each guest phone can supply touch input and up to four standard gamepads exposed by Safari. Press a button on each to wake it. The web page’s **⋯** menu provides layout, audio and fullscreen controls.
+- In a controller’s mode menu, select Pro or a single Joy-Con side. For two independent controllers, open the left one’s menu and select **Pair with right Joy-Con**. Select **Separate Joy-Con** to split them. Use L + R for a combined device. See [motion limitations](../../README.md#joy-con-and-motion).
+- For a shared TV, enable Screen Mirroring in Control Center. The host’s TV setting defaults new guests to **Controller only**, which stops video and audio for that phone. Once three guests are watching, additional guests also start in this mode. Choose a different mode for each guest as needed. Every controller on a phone shares its display mode.
+- Low latency targets 540p at up to 60 fps. High quality targets 720p at up to 30 fps. Actual performance varies. Fullscreen may be limited to the browser viewport.
 
 **Use a private network.** AirDrop shares a one-time URL. The page and initial signaling use local HTTP. Anyone with the link and network access could join first. The stream and controls use WebRTC. Only the game's picture and audio are shared.
 
@@ -41,7 +34,7 @@ The builder copies each engine to `build-phone/`, adds the host adapters and ver
 
 **Keep the entire build directory private.** It includes local paths, device configuration, executable game data and shaders. Never commit or distribute it.
 
-To install, select the DmShell scheme, your signing team and a paired iPhone in Xcode. The project inherits the local shell's bundle identifier. Running it on a phone with the same app identity can replace the existing installation. Back up saves before deploying. Keep the same team and identifier to reuse the existing data container. An installation with a separate identifier has its own data.
+To install, select the DmShell scheme, your signing team and a paired iPhone or iPad in Xcode. The project inherits the local shell's bundle identifier. Running it on a phone with the same app identity can replace the existing installation. Back up saves before deploying. Keep the same team and identifier to reuse the existing data container. An installation with a separate identifier has its own data.
 
 ## Developer checks
 
@@ -49,7 +42,7 @@ To install, select the DmShell scheme, your signing team and a paired iPhone in 
 "$PY" sources/PhoneRoom/Tests/localizations.py
 # With a booted iOS simulator, set SIM to its UDID.
 SIM="$SIM" sh sources/PhoneRoom/Tests/gear.sh
-# After building the iPhone host, with Wi-Fi and the macOS WebRTC slice available.
+# After building the iOS host, with Wi-Fi and the macOS WebRTC slice available.
 sh sources/PhoneRoom/Tests/loopback.sh
 ```
 
