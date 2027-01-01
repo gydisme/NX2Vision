@@ -16,6 +16,10 @@ An independent NX2Apple extension by [@gydisme](https://github.com/gydisme) · [
 
 I had one Vision Pro and wanted to play with a friend sitting next to me. I could hand them a controller, but how would they see the game? I built a way to share the game window with their phone. Now we can also play around a TV, mix physical controllers with touch controls and switch seats between rounds.
 
+> **One controller short? A friend’s phone can be Player 2.**<br>
+> If that saved your game night, [☕ buy me a coffee on PayPal](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ).<br>
+> NT$100 suggested · Choose any amount · One-time tip to @gydisme. All features are free.
+
 **Personal experiment · source preview.** I made this for fun. I have no plans to maintain it and can’t promise fixes, compatibility updates, installation help or replies. Please keep extension questions out of the upstream trackers.
 
 ## Play together
