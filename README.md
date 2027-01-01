@@ -30,7 +30,7 @@ Only the host needs a local build. Pick a game that supports local multiplayer. 
 
 Choose Pro, Joy-Con L, Joy-Con R or Joy-Con L + R beside a controller. When the host sees two separate devices, open the left controller’s menu and choose **Pair with right Joy-Con**. Use **Separate Joy-Con** to split them again. If the OS reports a single combined controller, choose L + R.
 
-For independent motion, connect both controllers directly to the host. Move each one and check for a green waveform. Hold still and choose **Recenter motion** to reset the seat’s motion history. Only sensors exposed by the OS are available. A combined device with one sensor shares its readings across both halves. Safari sends buttons and sticks only.
+For one player holding a left Joy-Con in one hand and a right Joy-Con in the other, connect both directly to the host. Pair them on the same seat in the controller panel. Move each one and check for a green waveform. Hold still and choose **Recenter motion** to reset the seat’s motion history. Only sensors exposed by the OS are available. A combined device with one sensor shares its readings across both halves. Safari sends buttons and sticks only.
 
 ## Privacy and performance
 
@@ -78,6 +78,6 @@ The native visionOS window, iPhone and iPad hosting, controller assignment and m
 
 我只有一台 Vision Pro，想和身旁的朋友一起玩。即使多給他一支手把，他還是看不到遊戲畫面。於是我做了這個擴充，讓朋友用 iPhone 的 Safari 看畫面、聽聲音、一起操作。
 
-現在也可以[用 iPhone 或 iPad 開房](sources/PhoneRoom/README.md)。主機與最多七台訪客共用 P1 到 P8，可拖曳換位、拆分或配對 Joy-Con。看同一台電視時可選「純手把」。實際人數依遊戲而定。需要左右獨立體感時，請將兩支手把直接連到主機。八人同時遊玩與真機雙持體感還需要實測。
+現在也可以[用 iPhone 或 iPad 開房](sources/PhoneRoom/README.md)。主機與最多七台訪客共用 P1 到 P8，可拖曳換位、拆分或配對 Joy-Con。看同一台電視時可選「純手把」。實際人數依遊戲而定。要一人雙持，左手拿 Joy-Con L、右手拿 Joy-Con R，兩支都直接連到主機，在面板配成同一席。左右獨立體感需要系統提供兩組感測器。八人同時遊玩與真機雙持體感還需要實測。
 
 這是 [@gydisme](https://github.com/gydisme) 出於興趣製作的非官方作品。只分享這次的原始碼快照，沒有持續維護計畫，不保證未來更新、修錯、版本相容性或個別技術支援。[建置與操作說明](sources/VisionShell/README.md)
