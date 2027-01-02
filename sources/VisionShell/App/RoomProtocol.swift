@@ -1,4 +1,37 @@
 import Foundation
+import CryptoKit
+
+// Name updates use their own sequence on the unordered, unreliable channel.
+// A zero-length name restores this connection's default, independent of seat.
+struct GuestName {
+  private(set) var sequence = 0
+  private(set) var text = ""
+
+  func display(for device: Int) -> String {
+    text.isEmpty ? "Player \(device + 1)" : text
+  }
+
+  mutating func receive(_ packet: Data) -> Bool {
+    guard packet.count == 68 else { return false }
+    let bytes = [UInt8](packet)
+    let next = Int(bytes[2]) | (Int(bytes[3]) << 8)
+    let size = Int(bytes[1])
+    guard bytes[0] == 1, next > sequence, size <= 64,
+          let raw = String(bytes: bytes[4..<(4 + size)], encoding: .utf8),
+          raw.utf16.count <= 20 else { return false }
+    var clean = ""
+    for scalar in raw.unicodeScalars {
+      if scalar.properties.isBidiControl || scalar.properties.isWhitespace {
+        clean.append(" ")
+      } else if !CharacterSet.controlCharacters.contains(scalar) || scalar == "\u{200D}" {
+        clean.unicodeScalars.append(scalar)
+      }
+    }
+    text = clean.split(separator: " ").joined(separator: " ")
+    sequence = next
+    return true
+  }
+}
 
 // One packet holds a full controller snapshot. Packets may be lost or reordered.
 struct RemotePad {
@@ -70,14 +103,12 @@ struct RoomRequest {
 }
 
 struct Invitation {
-  private var secret: String? = UUID().uuidString
-  let expires: TimeInterval
-  init(now: TimeInterval) { expires = now + 300 }
-  var fragment: String? { secret }
-  mutating func consume(_ id: String, now: TimeInterval) -> Bool {
-    guard let secret, id == secret, now < expires else { return false }
-    self.secret = nil
-    return true
+  let fragment = UUID().uuidString
+  private var offers = Set<SHA256.Digest>()
+
+  // The room link is reusable. Replaying an identical handshake never reserves another seat.
+  mutating func accept(_ key: String, offer: String) -> Bool {
+    key == fragment && offers.insert(SHA256.hash(data: Data(offer.utf8))).inserted
   }
 }
 
@@ -130,7 +161,8 @@ enum PadStyle: Int, CaseIterable {
 
 struct SeatMap {
   static let capacity = 8
-  static let maxGuests = capacity - 1
+  // Spectators share the room without consuming a game seat.
+  static let maxGuests = 11
   private(set) var seats = [Int?](repeating: nil, count: capacity)
   private(set) var sources = Set<Int>()
   private(set) var partners = [Int:Int]()
@@ -141,7 +173,7 @@ struct SeatMap {
   private var manual = Set<Int>()
 
   // Logical right halves of system-combined Joy-Cons have their own IDs.
-  private static let virtualOffset = 100
+  private static let virtualOffset = 1000
   static func device(_ id: Int) -> Int { id >= virtualOffset ? 0 : id / 10 }
   static func isTouch(_ id: Int) -> Bool { id < virtualOffset && id % 10 == 0 }
   private func physical(_ id: Int) -> Int { id >= Self.virtualOffset ? id - Self.virtualOffset : id }

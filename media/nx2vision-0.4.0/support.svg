@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="304" height="52" viewBox="0 0 304 52" role="img" aria-label="Support @gydisme via PayPal">
+  <rect x=".5" y=".5" width="303" height="51" rx="14" fill="#ffdb7c" stroke="#edb943"/>
+  <path d="M17 20h21v7a9 9 0 0 1-9 9h-3a9 9 0 0 1-9-9Z" fill="#17223e"/>
+  <path d="M37 22h3a4 4 0 1 1 0 8h-4M17 39h23M23 16l1-4m6 4 1-4" fill="none" stroke="#17223e" stroke-width="2.6" stroke-linecap="round"/>
+  <text x="56" y="32" fill="#17223e" font-family="Helvetica Neue,Arial,sans-serif" font-size="17" font-weight="bold">Support @gydisme via PayPal</text>
+</svg>

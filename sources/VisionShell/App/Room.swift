@@ -1,21 +1,101 @@
 import SwiftUI
+import AVFAudio
+
+// A short, tapered glide. Use the existing game audio session and route.
+private enum RoomChime {
+  static let arrival = wave(rising: true)
+  static let departure = wave(rising: false)
+
+  private static func wave(rising: Bool) -> Data {
+    let rate = 24000, count = rate / 8
+    var data = Data("RIFF".utf8)
+    func append<T: FixedWidthInteger>(_ value: T) {
+      var little = value.littleEndian
+      withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
+    }
+    append(UInt32(36 + count * 2))
+    data.append(contentsOf: "WAVEfmt ".utf8)
+    append(UInt32(16))
+    append(UInt16(1)) // PCM
+    append(UInt16(1)) // mono
+    append(UInt32(rate))
+    append(UInt32(rate * 2))
+    append(UInt16(2))
+    append(UInt16(16))
+    data.append(contentsOf: "data".utf8)
+    append(UInt32(count * 2))
+    var phase = 0.0
+    for i in 0..<count {
+      let t = Double(i) / Double(count)
+      let frequency = rising ? 540 + 340 * t : 820 - 340 * t
+      phase += 2 * Double.pi * frequency / Double(rate)
+      let envelope = min(1, 15 * t) * (1 - t) * (1 - t)
+      append(Int16(5200 * envelope * sin(phase)))
+    }
+    return data
+  }
+}
+
+// Preserve the existing wire values for 540p, 720p and controller-only.
+enum StreamMode: Int, CaseIterable {
+  case controller = 2, p480 = 3, p540 = 0, p720 = 1
+
+  var height: Int32 {
+    switch self {
+    case .controller: return 0
+    case .p480: return 480
+    case .p540: return 540
+    case .p720: return 720
+    }
+  }
+}
+
+enum StreamRate: Int32, CaseIterable {
+  case fps15 = 15, fps24 = 24, fps30 = 30, fps60 = 60
+}
 
 @MainActor @Observable
 final class Guest: Identifiable {
   nonisolated let id: Int
-  let peer = RoomPeer()
-  var mode: Int
+  let peer: RoomPeer
+  let source: String?
+  var pathReport = 0
+  var mode: StreamMode
   var ready = false
+  var name = GuestName()
+  var displayName: String { name.display(for: id) }
   @ObservationIgnored var input = DeviceInput()
   @ObservationIgnored var lastSeen: TimeInterval
   @ObservationIgnored var revision = 0
   @ObservationIgnored var lastSync = -Double.infinity
 
-  init(id: Int, mode: Int, time: TimeInterval) {
+  init(id: Int, mode: StreamMode, time: TimeInterval, page: Data? = nil, source: String? = nil) {
+    self.source = source
+    peer = RoomPeer(controllerPage: page)
     self.id = id
     self.mode = mode
     self.lastSeen = time
   }
+}
+
+struct RoomMember: Identifiable {
+  let id: Int
+  let name: String
+  let seats: [Int]
+  var position: String { seats.map { "P\($0)" }.joined(separator: " · ") }
+}
+
+struct RoomLine: Identifiable {
+  // Connection IDs survive renaming, seat swaps and controller changes.
+  static let palette = [
+    0x71F0CF, 0xFFBC73, 0x8CCBFF, 0xFF91BC, 0xCEAAFF, 0xEEE477,
+    0x85E995, 0xFF9685, 0x89F0FF, 0xA9B5FF, 0xD2F48A, 0xF19AEE
+  ]
+  let id = UUID()
+  let authorRGB: Int?
+  let author: String
+  let text: String
+  let time = ProcessInfo.processInfo.systemUptime
 }
 
 @MainActor @Observable
@@ -23,6 +103,40 @@ final class Room {
   private(set) var invite: URL?
   private(set) var guests = [Guest]()
   private(set) var map = SeatMap()
+  private(set) var chat: [RoomLine] = []
+  var chatVisible = false { didSet { if chatVisible { unread = false } } }
+  private(set) var unread = false
+
+  var members: [RoomMember] {
+    let ids = [0] + guests.filter(\.ready).map(\.id)
+    return ids.map { id in
+      let seats = map.seats.indices.filter { i in map.seats[i].map(SeatMap.device) == id }
+      let name = guests.first { $0.id == id }?.displayName ?? "Player 1"
+      return RoomMember(id:id, name:name, seats:seats.map { $0 + 1 })
+    }
+  }
+
+  // Each device owns its short-lived feed. Joining never replays old lines.
+  private func appendLine(_ author: String, _ text: String, color: Int? = nil) {
+    chat.append(RoomLine(authorRGB:color, author:author, text:text))
+    if chat.count > 40 { chat.removeFirst(chat.count - 40) }
+  }
+
+  func say(_ raw: String, from guest: Guest? = nil) {
+    guard connected, raw.utf16.count <= 160 else { return }
+    if let guest, !guest.ready || !guests.contains(where: { $0 === guest }) { return }
+    let safe = raw.unicodeScalars.filter { !$0.properties.isBidiControl &&
+      ($0 == "\u{200D}" || !CharacterSet.controlCharacters.contains($0)) }
+    let text = String(safe).trimmingCharacters(in:.whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    let author = guest?.displayName ?? "Player 1"
+    let color = RoomLine.palette[guest?.id ?? 0]
+    guard let data = try? JSONSerialization.data(withJSONObject: [author,text,color] as [Any]) else { return }
+    appendLine(author,text,color:color)
+    if guest != nil && !chatVisible { unread = true }
+    for member in guests where member.ready { member.peer.sendChat(data) }
+  }
+
   private(set) var names = [Int:String]()
   private(set) var flashes = [Int:String]()
   private(set) var motion = Set<Int>()
@@ -41,7 +155,18 @@ final class Room {
   private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
   var open: Bool { server != nil || lookup != nil }
   var connected: Bool { guests.contains { $0.ready } }
-  var badge: String { connected ? "手把與畫面 · \(guests.count)" : "手把與 AirDrop" }
+  var participantCount: Int { 1 + guests.filter(\.ready).count }
+  var occupancy: String { "\(participantCount)/\(SeatMap.maxGuests + 1)" }
+  var badge: String { invite != nil || connected ? "手把與畫面 · \(occupancy)" : "手把與 AirDrop" }
+  @ObservationIgnored private var chime: AVAudioPlayer?
+
+  private func playChime(joining: Bool) {
+    #if os(iOS) || os(visionOS)
+    chime = try? AVAudioPlayer(data: joining ? RoomChime.arrival : RoomChime.departure)
+    chime?.play()
+    #endif
+  }
+
   var active = true { didSet { if active != oldValue { apply() } } }
   var editing = false { didSet { if editing != oldValue { apply() } } }
   private(set) var mirror = false {
@@ -107,16 +232,38 @@ final class Room {
     apply()
   }
 
-  func mode(_ mode: Int, for guest: Guest) {
-    guard (0...2).contains(mode), mode != guest.mode else { return }
+  var streamRate = StreamRate.fps30 {
+    didSet {
+      guard oldValue != streamRate else { return }
+      streams()
+      for guest in guests { sync(guest, changed:true) }
+    }
+  }
+
+  var globalMode: StreamMode? {
+    didSet {
+      guard globalMode != oldValue else { return }
+      streams()
+      for guest in guests { sync(guest, changed: true) }
+    }
+  }
+
+  func effectiveMode(_ guest: Guest) -> StreamMode { globalMode ?? guest.mode }
+
+  func mode(_ raw: Int, for guest: Guest) {
+    guard globalMode == nil, let mode = StreamMode(rawValue: raw), mode != guest.mode else { return }
     guest.mode = mode
     streams()
     sync(guest, changed: true)
   }
 
+  private var viewers: [Guest] {
+    guests.filter { $0.ready && effectiveMode($0) != .controller }
+  }
+
   private func streams() {
-    let watching = guests.filter { $0.ready && $0.mode != 2 }
-    for guest in watching { guest.peer.configureQuality(guest.mode == 1) }
+    let watching = viewers
+    for guest in watching { guest.peer.configureHeight(effectiveMode(guest).height, fps:streamRate.rawValue) }
     GameStream(watching.map(\.peer))
   }
 
@@ -227,24 +374,38 @@ final class Room {
     guest.lastSync = now
     let slots = (0...4).map { (map.index(guest.id*10+$0) ?? -1) + 1 }
     let message: [String:Any] = ["room": guest.revision, "device": guest.id,
-      "slots": slots, "stream": guest.mode, "tv": mirror, "paused": editing || !active,
+      "members": members.map { [$0.id, $0.name, $0.seats] as [Any] },
+      "occupancy": occupancy, "name": guest.displayName, "nameSeq": guest.name.sequence,
+      "fps": streamRate.rawValue, "slots": slots, "stream": effectiveMode(guest).rawValue, "locked": globalMode != nil,
+      "tv": mirror, "paused": editing || !active, "editingControls": editing,
       "touchStyle": map.style(guest.id*10).rawValue]
     if let data = try? JSONSerialization.data(withJSONObject: message) {
       guest.peer.sendControl(data)
     }
   }
-  func prepareInvite() {
+  private(set) var canRetryLAN = false
+
+  func retryLAN() {
+    guard invite != nil, canRetryLAN else { return }
+    cancelInvite()
+    prepareInvite(localOnly: true)
+  }
+
+  func prepareInvite(localOnly: Bool = false) {
     guard !open, guests.count < SeatMap.maxGuests, start() else { return }
     status = roomText("Preparing invitation…", vision: "正在準備邀請…")
     lookup = Task { [weak self] in
       do {
-        let address = try await RoomServer.wifi()
-        try Task.checkCancellation()
-        self?.listen(at: address)
+        let route = try await RoomServer.inviteRoute(localOnly: localOnly)
+        guard !Task.isCancelled, let self else {
+          route.signal?.stop()
+          return
+        }
+        self.listen(on: route)
       } catch is CancellationError {
         return
       } catch RoomServer.LookupError.permission {
-        self?.cancelInvite(roomText("Allow local network access in Settings.", vision: "請在「設定」的「隱私權與安全性」中允許 NX2Vision 使用本機網路。"))
+        self?.cancelInvite(roomText("Allow local network access in Settings.", vision: "請在「設定」的「隱私權與安全性」中允許 NX2Apple 使用本機網路。"))
       } catch RoomServer.LookupError.noAddress {
         self?.cancelInvite(roomText("No local address. Try again.", vision: "Wi-Fi 已連線，但未取得可分享的區網位址。請稍後再試。"))
       } catch {
@@ -253,24 +414,34 @@ final class Room {
     }
   }
 
-  private func listen(at address: String) {
+  private func listen(on route: RoomServer.Route) {
     lookup = nil
     guard let page = Bundle.main.url(forResource: "Controller", withExtension: "html") else {
       status = roomText("Controller page missing. Rebuild the app.", vision: "找不到手機手把網頁，請重新建置。")
       return
     }
     do {
-      let service = try RoomServer(page: page, address: address)
+      let service = try RoomServer(page: page, route: route)
       server = service
-      status = roomText("Preparing invitation…", vision: "正在開啟區網邀請…")
+      status = roomText("Preparing invitation…", vision: "正在建立邀請…")
       service.onURL = { [weak self] url in
+        self?.canRetryLAN = route.canRetryLAN
         self?.invite = url
-        self?.status = roomText("Waiting for a guest", vision: "等待朋友 加入・邀請限用一次，5 分鐘有效")
+        self?.status = route.direct
+          ? roomText("P2P · Shared link", vision: "P2P 直連・共用連結開放中")
+          : roomText("Wi-Fi only · Shared link", vision: "限同一個 Wi-Fi・共用連結開放中")
       }
       service.onFailure = { [weak self] error in self?.cancelInvite(error) }
-      service.onOffer = { [weak self] sdp, reply in self?.join(sdp, reply: reply) }
+      service.isFull = { [weak self] source in self?.full(for: source) ?? true }
+      service.onOffer = { [weak self] source, sdp, reply in
+        self?.join(sdp, source: source, reply: reply)
+      }
       service.start()
-    } catch { cancelInvite(roomText("Check Wi-Fi and local network access.", vision: "無法開放區網連線，請檢查 Wi-Fi 和本機網路權限。")) }
+    } catch {
+      cancelInvite(route.direct
+        ? roomText("Direct connection failed. Try Wi-Fi.", vision: "直連失敗，請改用同一個 Wi-Fi。")
+        : roomText("Check Wi-Fi and local network access.", vision: "無法開放區網連線，請檢查 Wi-Fi 和本機網路權限。"))
+    }
   }
 
   func cancelInvite(_ message: String = "") {
@@ -278,27 +449,50 @@ final class Room {
     lookup = nil
     server?.stop()
     server = nil
+    canRetryLAN = false
     invite = nil
     status = message
   }
 
-  private func join(_ sdp: String, reply: @escaping @Sendable (String?) -> Void) {
+  private func full(for source: String?) -> Bool {
+    if let source, guests.contains(where: { $0.source == source }) { return false }
+    return guests.count >= SeatMap.maxGuests
+  }
+
+  private func join(_ sdp: String, source: String? = nil, reply: @escaping @Sendable (String?) -> Void) {
+    if let source, let guest = guests.first(where: { $0.source == source }) {
+      guest.peer.answer(sdp, reply: reply)
+      return
+    }
     guard let id = (1...SeatMap.maxGuests).first(where: { n in !guests.contains { $0.id == n } }) else {
       reply(nil)
       return
     }
-    invite = nil
-    status = roomText("Connecting…", vision: "連線中…")
-    let guest = Guest(id: id, mode: (mirror || guests.filter { $0.mode != 2 }.count >= 3) ? 2 : 0, time: now)
+    let guest = Guest(id: id, mode: .p540, time: now, page: server?.controllerPage, source: source)
     #if os(iOS)
     guest.peer.updateHostLayout(GameSeat(39,0,0,0,0,0))
     #endif
     guests.append(guest)
+    guest.peer.onChat = { [weak self, weak guest] data in
+      guard data.count <= 640, let text = String(data:data, encoding:.utf8) else { return }
+      DispatchQueue.main.async {
+        guard let self, let guest else { return }
+        self.say(text, from:guest)
+      }
+    }
     guest.peer.onInput = { [weak self, weak guest] bytes in
       let time = ProcessInfo.processInfo.systemUptime
       DispatchQueue.main.async {
         guard let self, let guest, self.guests.contains(where: { $0 === guest }),
               self.now - time < 0.22 else { return }
+        if bytes.count == 68 {
+          let prior = guest.displayName
+          if guest.name.receive(bytes), guest.ready {
+            if prior != guest.displayName { self.appendLine(prior, "→ " + guest.displayName) }
+            for member in self.guests { self.sync(member, changed:true) }
+          }
+          return
+        }
         let old = guest.input
         guard guest.input.receive(bytes, now: time) else { return }
         guest.lastSeen = time
@@ -346,21 +540,29 @@ final class Room {
       }
     }
     for guest in guests {
-      if guest.peer.failed || t - guest.lastSeen > (guest.ready ? 8 : 20) {
+      let limit: TimeInterval = guest.ready ? (guest.source == nil ? 8 : 35) : 20
+      if guest.peer.failed || t - guest.lastSeen > limit {
         disconnect(guest)
         continue
       }
       if !guest.ready && guest.peer.connected {
         guest.ready = true
-        cancelInvite()
+        playChime(joining: true)
+        appendLine("＋", guest.displayName)
         streams()
-        sync(guest, changed: true)
+        for member in guests { sync(member, changed: true) }
+      }
+      let report = Int(guest.peer.pathReport)
+      if guest.pathReport != report {
+        let changedNetwork = (guest.pathReport >= 65536) != (report >= 65536)
+        guest.pathReport = report
+        if changedNetwork { streams() }
       }
       guest.input.expire(t)
       publish(guest)
       sync(guest)
     }
-    let watching = guests.filter { $0.ready && $0.mode != 2 }
+    let watching = viewers
     if !watching.isEmpty {
       for _ in 0..<2 {
         guard let packet = GameAudio() else { break }
@@ -370,8 +572,13 @@ final class Room {
   }
 
   func disconnect(_ guest: Guest) {
-    if !guest.ready { cancelInvite() }
-    guests.removeAll { $0 === guest }
+    guard let index = guests.firstIndex(where: { $0 === guest }) else { return }
+    guests.remove(at: index)
+    if guest.ready {
+      playChime(joining: false)
+      if !connected { chat.removeAll(); unread = false }
+      appendLine("−", guest.displayName)
+    }
     map.update(guest.id, inputs: [])
     streams()
     guest.peer.close()
@@ -386,6 +593,12 @@ final class Room {
     _ = GameSeat(0,0,0,0,0,0)
     for guest in guests { guest.peer.close() }
     guests.removeAll()
+    chime = nil
+    chat.removeAll()
+    unread = false
+    chatVisible = false
+    globalMode = nil
+    streamRate = .fps30
     map = SeatMap()
     names.removeAll()
     flashes.removeAll()
@@ -401,7 +614,7 @@ final class Room {
   }
 }
 
-// Share the URL itself so AirDrop preserves the one-use fragment and opens Safari.
+// Share the URL itself so AirDrop preserves the invitation fragment and opens Safari.
 struct SharedInvite: Identifiable {
   let url: URL
   var id: URL { url }

@@ -20,10 +20,23 @@ int RoomInterfaceType(const char *name) {
     return result == 0 ? (int)req.ifr_ifru.ifru_functional_type : -1;
 }
 
+@interface RoomPeer (Uplink)
+- (BOOL)usesUplink;
+- (int)frameRate;
+- (void)limitVideoTo:(int)bps;
+@end
+
 static os_unfair_lock gate = OS_UNFAIR_LOCK_INIT;
 static NSArray<RoomPeer *> *streaming;
 void RoomUsePeer(RoomPeer *peer) { RoomUsePeers(peer ? @[peer] : nil); }
 void RoomUsePeers(NSArray<RoomPeer *> *peers) {
+    // Independent congestion controllers otherwise compete for the same
+    // uplink. Reserve headroom for audio and input without reducing FPS.
+    int remote = 0;
+    for (RoomPeer *peer in peers) if (peer.usesUplink) remote++;
+    const int rate = MIN(30, peers.firstObject.frameRate);
+    const int share = remote > 1 ? 120000 * rate / remote : 0;
+    for (RoomPeer *peer in peers) [peer limitVideoTo:peer.usesUplink ? share : 0];
     os_unfair_lock_lock(&gate);
     streaming = [peers copy];
     os_unfair_lock_unlock(&gate);
@@ -34,14 +47,20 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
 @implementation RoomPeer {
     LKRTCPeerConnection *_pc;
     LKRTCDataChannel *_data;
+    LKRTCDataChannel *_bootstrap, *_chat;
+    CFTimeInterval _nextChat;
+    NSData *_page;
+    uint16_t _audioSequence;
     LKRTCVideoSource *_source;
+    LKRTCRtpSender *_sender;
+    int _videoLimit;
     LKRTCVideoCapturer *_capturer;
     CVMetalTextureCacheRef _cache;
     CVPixelBufferPoolRef _pool;
-    CFTimeInterval _nextFrame, _nextLayout;
+    CFTimeInterval _nextFrame, _nextLayout, _nextName;
     PhoneLayout *_layout;
-    BOOL _poolQuality;
-    _Atomic int _preset;
+    int _poolHeight;
+    _Atomic int _height, _fps;
     os_unfair_lock _frameGate;
     CFTimeInterval _latestReady;
     dispatch_queue_t _video;
@@ -57,38 +76,82 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     });
     return factory;
 }
-- (instancetype)init {
+- (instancetype)init { return [self initWithControllerPage:nil]; }
+- (instancetype)initWithControllerPage:(NSData *)page {
     if (!(self = [super init])) return nil;
     _layout = [PhoneLayout new];
     _video = dispatch_queue_create("NX2Vision.video", dispatch_queue_attr_make_with_qos_class(
         DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
     LKRTCPeerConnectionFactory *factory = RoomPeer.factory;
     LKRTCConfiguration *config = [LKRTCConfiguration new];
-    config.iceServers = @[];
+    _page = page;
+    config.iceServers = page ? @[[[LKRTCIceServer alloc] initWithURLStrings:
+        @[@"stun:stun.cloudflare.com:3478", @"stun:stun.l.google.com:19302"]]] : @[];
     config.sdpSemantics = LKRTCSdpSemanticsUnifiedPlan;
     config.tcpCandidatePolicy = LKRTCTcpCandidatePolicyDisabled;
     LKRTCMediaConstraints *rules = [[LKRTCMediaConstraints alloc] initWithMandatoryConstraints:nil optionalConstraints:nil];
     _pc = [factory peerConnectionWithConfiguration:config constraints:rules delegate:nil];
     _source = [factory videoSourceForScreenCast:YES];
     _capturer = [[LKRTCVideoCapturer alloc] initWithDelegate:_source];
-    [_pc addTrack:[factory videoTrackWithSource:_source trackId:@"game"] streamIds:@[@"game"]];
+    _sender = [_pc addTrack:[factory videoTrackWithSource:_source trackId:@"game"] streamIds:@[@"game"]];
     LKRTCDataChannelConfiguration *dc = [LKRTCDataChannelConfiguration new];
     dc.isNegotiated = YES; dc.channelId = 0; dc.isOrdered = NO; dc.maxRetransmits = 0;
     _data = [_pc dataChannelForLabel:@"P2" configuration:dc];
     _data.delegate = self;
+    LKRTCDataChannelConfiguration *chat = [LKRTCDataChannelConfiguration new];
+    chat.isNegotiated = YES;
+    chat.channelId = 4;
+    chat.isOrdered = YES;
+    _chat = [_pc dataChannelForLabel:@"chat" configuration:chat];
+    _chat.delegate = self;
+    if (page) {
+        LKRTCDataChannelConfiguration *reliable = [LKRTCDataChannelConfiguration new];
+        reliable.isNegotiated = YES;
+        reliable.channelId = 2;
+        _bootstrap = [_pc dataChannelForLabel:@"bootstrap" configuration:reliable];
+        _bootstrap.delegate = self;
+    }
     return self;
 }
 - (void)dealloc {
     if (_pool) CVPixelBufferPoolRelease(_pool);
     if (_cache) CFRelease(_cache);
 }
-- (BOOL)quality { int preset = _preset; return preset ? preset == 2 : _layout.quality; }
-- (void)configureQuality:(BOOL)quality {
-    _preset = quality ? 2 : 1;
-    [_source adaptOutputFormatToWidth:quality ? 1280 : 960 height:quality ? 720 : 540 fps:quality ? 30 : 60];
+static int streamWidth(int height) {
+    return height == 480 ? 854 : height == 540 ? 960 : 1280;
+}
+- (int)height {
+    int height = _height;
+    return height ?: (_layout.quality ? 720 : 540);
+}
+- (int)frameRate { return _fps ?: 30; }
+- (void)configureHeight:(int)height fps:(int)fps {
+    if (fps != 15 && fps != 24 && fps != 30 && fps != 60) return;
+    if (height != 480 && height != 540 && height != 720) return;
+    if (_height == height && _fps == fps) return;
+    _fps = fps;
+    _height = height;
+    [_source adaptOutputFormatToWidth:streamWidth(height) height:height fps:fps];
+}
+- (BOOL)usesUplink {
+    return _bootstrap != nil && self.pathReport < 65536;
+}
+- (void)limitVideoTo:(int)bps {
+    if (bps == _videoLimit) return;
+    LKRTCRtpParameters *parameters = _sender.parameters;
+    if (!parameters.encodings.count) return;
+    NSNumber *limit = bps ? @(bps) : nil;
+    for (LKRTCRtpEncodingParameters *encoding in parameters.encodings)
+        encoding.maxBitrateBps = limit;
+    _sender.parameters = parameters;
+    _videoLimit = bps;
 }
 - (void)updateHostLayout:(int)layout {
     _layout.hostLayout = layout;
+}
+- (void)sendChat:(NSData *)message {
+    if (_chat.readyState == LKRTCDataChannelStateOpen && _chat.bufferedAmount < 8192)
+        [_chat sendData:[[LKRTCDataBuffer alloc] initWithData:message isBinary:NO]];
 }
 - (void)sendControl:(NSData *)message {
     if (self.connected && _data.bufferedAmount < 3840)
@@ -96,17 +159,44 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
 }
 - (BOOL)connected { return _data.readyState == LKRTCDataChannelStateOpen; }
 - (BOOL)failed {
-    return !_pc || !_data || _pc.connectionState == LKRTCPeerConnectionStateFailed ||
+    return !_pc || !_data || (!_bootstrap && _pc.connectionState == LKRTCPeerConnectionStateFailed) ||
         _data.readyState == LKRTCDataChannelStateClosed;
 }
 - (void)close {
     self.onInput = nil;
+    self.onChat = nil;
+    _chat.delegate = nil;
+    [_chat close];
+    _bootstrap.delegate = nil;
+    [_bootstrap close];
     _data.delegate = nil;
     [_data close];
     [_pc close];
 }
-- (void)dataChannelDidChangeState:(LKRTCDataChannel *)channel {}
+- (void)dataChannelDidChangeState:(LKRTCDataChannel *)channel {
+    if (channel != _bootstrap || channel.readyState != LKRTCDataChannelStateOpen) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_page && [channel sendData:[[LKRTCDataBuffer alloc] initWithData:self->_page isBinary:YES]])
+            self->_page = nil;
+    });
+}
 - (void)dataChannel:(LKRTCDataChannel *)channel didReceiveMessageWithBuffer:(LKRTCDataBuffer *)b {
+    if (channel == _chat) {
+        CFTimeInterval time = CACurrentMediaTime();
+        if (b.isBinary || !b.data.length || b.data.length > 640 || time < _nextChat) return;
+        _nextChat = time + 0.25;
+        void (^receive)(NSData *) = self.onChat;
+        if (receive) receive(b.data);
+        return;
+    }
+    if (channel == _bootstrap) {
+        if (b.isBinary && b.data.length == 3) {
+            const uint8_t *bytes = b.data.bytes;
+            int report = (bytes[0] == 1 ? 65536 : 0) | (bytes[1] << 8) | bytes[2];
+            dispatch_async(dispatch_get_main_queue(), ^{ self->_pathReport = report; });
+        }
+        return;
+    }
     if (!b.isBinary) {
         CFTimeInterval now = CACurrentMediaTime();
         if (now < _nextLayout || b.data.length > 160) return;
@@ -119,15 +209,26 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
         });
         return;
     }
-    if (b.data.length != 12 && b.data.length != 56) return;
+    if (b.data.length == 68) {
+        // A display name is independent of frame-rate controller snapshots.
+        CFTimeInterval now = CACurrentMediaTime();
+        if (now < _nextName) return;
+        _nextName = now + 0.25;
+    } else if (b.data.length != 12 && b.data.length != 56) return;
     void (^input)(NSData *) = self.onInput;
     if (input) input(b.data);
 }
 - (void)sendAudio:(NSData *)packet {
-    if (self.connected && _data.bufferedAmount < 3840)
-        [_data sendData:[[LKRTCDataBuffer alloc] initWithData:packet isBinary:YES]];
+    if (!self.connected || packet.length != 960) return;
+    // Number 20 ms blocks before dropping congested packets. The receiver
+    // can schedule out-of-order arrivals without delaying controller input.
+    uint16_t sequence = CFSwapInt16HostToLittle(_audioSequence++);
+    if (_data.bufferedAmount >= 4 * 962) return;
+    NSMutableData *block = [NSMutableData dataWithBytes:&sequence length:sizeof(sequence)];
+    [block appendData:packet];
+    [_data sendData:[[LKRTCDataBuffer alloc] initWithData:block isBinary:YES]];
 }
-// One HTTP exchange, without STUN, TURN or a separate signalling service.
+// Gather candidates into one answer for both LAN and PeerServer signalling.
 - (void)collect:(int)remaining reply:(void (^)(NSString *))reply {
     if (self.failed) { reply(nil); return; }
     if (!remaining || _pc.iceGatheringState == LKRTCIceGatheringStateComplete) {
@@ -137,6 +238,37 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30000000), dispatch_get_main_queue(), ^{
         [self collect:remaining-1 reply:reply];
     });
+}
+// Produce an inactive answer without opening ICE, a media source or a game seat.
+// PeerServer expects a WebRTC answer even for a rejected call.
++ (void)declineOffer:(NSString *)sdp reply:(void (^)(NSString *))reply {
+    LKRTCConfiguration *config = [LKRTCConfiguration new];
+    config.iceServers = @[];
+    config.sdpSemantics = LKRTCSdpSemanticsUnifiedPlan;
+    LKRTCMediaConstraints *rules = [[LKRTCMediaConstraints alloc] initWithMandatoryConstraints:nil optionalConstraints:nil];
+    LKRTCPeerConnection *connection = [RoomPeer.factory peerConnectionWithConfiguration:config constraints:rules delegate:nil];
+    if (!connection) { reply(nil); return; }
+    // Bound the lifetime even if WebRTC never calls its completion handler.
+    __block LKRTCPeerConnection *owner = connection;
+    void (^finish)(NSString *) = ^(NSString *sdpAnswer) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!owner) return;
+            [owner close];
+            owner = nil;
+            reply(sdpAnswer);
+        });
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        finish(nil);
+    });
+    __weak LKRTCPeerConnection *weak = connection;
+    LKRTCSessionDescription *offer = [[LKRTCSessionDescription alloc] initWithType:LKRTCSdpTypeOffer sdp:sdp];
+    [connection setRemoteDescription:offer completionHandler:^(NSError *error) {
+        if (error) { finish(nil); return; }
+        [weak answerForConstraints:rules completionHandler:^(LKRTCSessionDescription *answer, NSError *failure) {
+            finish(failure ? nil : answer.sdp);
+        }];
+    }];
 }
 - (void)answer:(NSString *)sdp reply:(void (^)(NSString *))reply {
     if (self.failed) { reply(nil); return; }
@@ -161,16 +293,19 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
 - (id<MTLTexture>)next:(id<MTLDevice>)device viewers:(NSArray<RoomPeer *> *)viewers finish:(RoomDone __strong *)finish {
     CFTimeInterval now = CACurrentMediaTime();
     if (now < _nextFrame) return nil;
-    BOOL quality = NO, fast = NO;
-    for (RoomPeer *p in viewers) { if (p.quality) quality = YES; else fast = YES; }
-    double period = 1. / (fast ? 60 : 30);
+    int height = 0;
+    for (RoomPeer *p in viewers) {
+        int requested = p.height;
+        height = MAX(height, requested);
+    }
+    const double period = 1. / self.frameRate;
     _nextFrame = MAX(now + period * 0.5, _nextFrame + period);
-    int width = quality ? 1280 : 960, height = quality ? 720 : 540;
-    if (_pool && _poolQuality != quality) {
+    int width = streamWidth(height);
+    if (_pool && _poolHeight != height) {
         CVPixelBufferPoolRelease(_pool);
         _pool = NULL;
     }
-    _poolQuality = quality;
+    _poolHeight = height;
     if (!_cache && CVMetalTextureCacheCreate(NULL, NULL, device, NULL, &_cache)) return nil;
     NSDictionary *desc = @{(id)kCVPixelBufferWidthKey:@(width), (id)kCVPixelBufferHeightKey:@(height),
         (id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_32BGRA),
@@ -197,11 +332,18 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
             BOOL latest = now == self->_latestReady;
             os_unfair_lock_unlock(&self->_frameGate);
             if (latest) {
-                LKRTCCVPixelBuffer *buffer = [[LKRTCCVPixelBuffer alloc] initWithPixelBuffer:pixels];
-                LKRTCVideoFrame *frame = [[LKRTCVideoFrame alloc] initWithBuffer:buffer
-                    rotation:LKRTCVideoRotation_0 timeStampNs:(int64_t)(now*1e9)];
+                // Capture once at the largest requested size. Give each encoder
+                // its own target dimensions without another game render pass.
                 for (RoomPeer *p in viewers) {
-                    if (p.connected) [p->_source capturer:p->_capturer didCaptureVideoFrame:frame];
+                    if (!p.connected) continue;
+                    int target = p.height;
+                    if (target > height) continue;
+                    LKRTCCVPixelBuffer *buffer = [[LKRTCCVPixelBuffer alloc]
+                        initWithPixelBuffer:pixels adaptedWidth:streamWidth(target) adaptedHeight:target
+                        cropWidth:width cropHeight:height cropX:0 cropY:0];
+                    LKRTCVideoFrame *frame = [[LKRTCVideoFrame alloc] initWithBuffer:buffer
+                        rotation:LKRTCVideoRotation_0 timeStampNs:(int64_t)(now*1e9)];
+                    [p->_source capturer:p->_capturer didCaptureVideoFrame:frame];
                 }
             }
             CVPixelBufferRelease(pixels);

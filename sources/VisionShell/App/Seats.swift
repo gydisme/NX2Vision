@@ -4,20 +4,14 @@ struct RoomPanel: View {
   let resume: () -> Void
   let share: (URL) -> Void
   @Bindable var room: Room
+  let openMembers: () -> Void
   @State private var selected: Int?
   @State private var target: Int?
   @State private var pairTarget: Int?
   private let colors: [Color] = [.blue, .orange, .teal, .purple, .pink, .indigo, .green, .brown]
   private var standby: String { roomText("Standby", vision: "待命") }
   private func device(_ id: Int) -> String {
-    if id == 0 {
-      #if os(visionOS)
-      return "Vision Pro"
-      #else
-      return UIDevice.current.model
-      #endif
-    }
-    return "Safari " + ["","A","B","C","D","E","F","G"][id]
+    room.guests.first { $0.id == id }?.displayName ?? "Player \(id + 1)"
   }
   private func name(_ id: Int) -> String {
     if room.map.isVirtualHalf(id) { return room.map.style(id).label }
@@ -194,22 +188,35 @@ struct RoomPanel: View {
     }.frame(minWidth:68,minHeight:44)
   }
 
+  private func streamLabel(_ mode: StreamMode) -> Text {
+    mode == .controller
+      ? Text(roomText("Controller only", vision: "純手把"))
+      : Text(verbatim: "\(mode.height)p")
+  }
+
   private func group(_ guest: Guest?) -> some View {
     let number = guest?.id ?? 0
     return VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Label(device(number), systemImage: number == 0 ? "display" : "iphone").font(.headline)
+        Label(device(number), systemImage: number == 0 ? "display" : "person.fill").font(.headline).lineLimit(1)
         Spacer()
         if let guest {
-          Picker("",selection: Binding(get: { guest.mode },set: { room.mode($0, for:guest) })) {
-            Text(roomText("Low latency · 540p60", vision: "低延遲 · 540p60")).tag(0)
-            Text(roomText("High quality · 720p30", vision: "高畫質 · 720p30")).tag(1)
-            Text(roomText("Controller only", vision: room.mirror ? "看電視 · 純手把" : "看主機 · 純手把")).tag(2)
-          }.labelsHidden().pickerStyle(.menu)
+          Picker("", selection: Binding(get: { room.effectiveMode(guest) },
+            set: { room.mode($0.rawValue, for:guest) })) {
+            ForEach(StreamMode.allCases, id: \.self) { mode in
+              streamLabel(mode).tag(mode)
+            }
+          }.labelsHidden().pickerStyle(.menu).disabled(room.globalMode != nil)
           Menu {
             Button(roomText("Disconnect", vision: "中斷連線"), role:.destructive) { room.disconnect(guest) }
           } label: { Image(systemName:"ellipsis.circle").frame(minWidth: 36,minHeight: 40) }
         }
+      }
+      if let guest, guest.pathReport > 0 {
+        let path = guest.pathReport >= 65536 ? "LAN" : "P2P"
+        let rtt = guest.pathReport & 65535
+        Text(verbatim: rtt == 65535 ? path : "\(path) · \(rtt) ms")
+          .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
       }
       ForEach(room.map.sources.filter { SeatMap.device($0) == number }.sorted(),id:\.self) { id in
         HStack(spacing:8) { row(id); controls(id) }
@@ -222,8 +229,32 @@ struct RoomPanel: View {
       HStack {
         Text(roomText("Controllers & Displays", vision: "手把與畫面")).font(.headline)
         Spacer()
+        if room.connected || room.invite != nil {
+          Button(action:openMembers) {
+            Label(room.occupancy, systemImage:room.unread ? "message.badge.fill" : "person.2.fill")
+          }
+        }
         Button(roomText("Done", vision:"回到遊戲"),action:resume).fontWeight(.semibold)
       }
+      HStack {
+        Label(roomText("Global mode", vision: "全域模式"),
+              systemImage: room.globalMode == nil ? "display.2" : "lock.fill")
+        Spacer()
+        Picker("", selection: Binding<StreamMode?>(get: { room.globalMode }, set: { room.globalMode = $0 })) {
+          Text(roomText("Unrestricted", vision: "不限")).tag(nil as StreamMode?)
+          ForEach(StreamMode.allCases, id: \.self) { mode in
+            streamLabel(mode).tag(Optional(mode))
+          }
+        }.labelsHidden().pickerStyle(.menu)
+        Divider().frame(height:18)
+        Picker(selection:$room.streamRate) {
+          ForEach(StreamRate.allCases,id:\.self) { rate in
+            Text(verbatim:"\(rate.rawValue) fps").tag(rate)
+          }
+        } label: {
+          Text(roomText("Stream frame rate",vision:"串流幀率"))
+        }.labelsHidden().pickerStyle(.menu)
+      }.font(.subheadline)
       LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:6) {
         ForEach(0..<SeatMap.capacity,id:\.self) { seat($0) }
       }
@@ -244,6 +275,12 @@ struct RoomPanel: View {
           }
           ForEach(room.guests) { group($0) }
           if !room.status.isEmpty { Text(room.status).font(.callout) }
+          if room.invite != nil {
+            Text(room.guests.count >= SeatMap.maxGuests
+              ? roomText("Room full", vision:"房間已滿")
+              : roomText("Anyone with the link can join", vision:"持有連結的人都能加入"))
+              .font(.caption).foregroundStyle(.secondary)
+          }
           if !room.unsupported.isEmpty {
             Text(roomText("Waiting for multiplayer mode", vision:"等待遊戲啟用多人模式") + " · " + room.unsupported.sorted().map { "P\($0+1)" }.joined(separator:", ")).font(.caption)
           }
@@ -251,20 +288,22 @@ struct RoomPanel: View {
       }
       HStack {
         if let url = room.invite {
+          if room.canRetryLAN {
+            Button(roomText("Switch to Wi-Fi only", vision:"改用區網")) { room.retryLAN() }
+          }
           Button(roomText("Share again", vision:"再次分享")) { share(url) }
           Button(roomText("Copy invitation link", vision:"複製連結")) {
             UIPasteboard.general.setItems([["public.utf8-plain-text":url.absoluteString]],
-              options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(300)])
+              options:[.localOnly:true])
           }
         } else if !room.open {
           Button { room.prepareInvite() } label: {
-            Label(roomText("Invite via AirDrop", vision:"AirDrop 邀請"),systemImage:"airdrop")
+            Label(roomText("Invite a friend", vision:"AirDrop 邀請"),systemImage:"square.and.arrow.up")
           }.buttonStyle(.borderedProminent).disabled(room.guests.count >= SeatMap.maxGuests)
           Spacer()
-          Text("\(room.guests.count) / \(SeatMap.maxGuests)").font(.subheadline.monospacedDigit())
         }
         if room.open {
-          Button(roomText("Cancel", vision:"取消"),role:.destructive) { room.cancelInvite() }
+          Button(room.invite == nil ? roomText("Cancel", vision:"取消") : roomText("Stop sharing", vision:"停止分享"),role:.destructive) { room.cancelInvite() }
         }
       }.font(.callout)
     }.padding(12)
@@ -274,5 +313,125 @@ struct RoomPanel: View {
       #if os(visionOS)
       .frame(maxWidth:690,maxHeight:680).glassBackgroundEffect()
       #endif
+  }
+}
+
+struct RoomToasts: View {
+  let room: Room
+  var body: some View {
+    VStack(alignment:.leading,spacing:4) {
+      ForEach(room.chat.suffix(3)) { line in
+        RoomToast(line:line)
+      }
+    }.allowsHitTesting(false).accessibilityHidden(true)
+  }
+}
+
+private extension RoomLine {
+  var authorColor: Color {
+    guard let rgb = authorRGB else { return .secondary }
+    return Color(red:Double(rgb >> 16) / 255, green:Double((rgb >> 8) & 255) / 255,
+                 blue:Double(rgb & 255) / 255)
+  }
+}
+
+private struct RoomToast: View {
+  let line: RoomLine
+  @State private var visible = false
+  var body: some View {
+    Text("\(Text(verbatim:line.author).foregroundColor(line.authorColor).bold())  \(line.text)")
+      .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+      .lineLimit(2).padding(.vertical,4).padding(.horizontal,10)
+      .background(.black.opacity(0.60), in:.rect(cornerRadius:12))
+      .opacity(visible ? 1 : 0)
+      .task {
+        let remaining = line.time + 4 - ProcessInfo.processInfo.systemUptime
+        guard remaining > 0 else { return }
+        visible = true
+        do { try await Task.sleep(for:.seconds(remaining)) } catch { return }
+        withAnimation(.easeOut(duration:0.6)) { visible = false }
+      }
+  }
+}
+
+struct RoomChat: View {
+  let room: Room
+  @State var showMembers = false
+  let close: () -> Void
+  @State private var draft = ""
+  @FocusState private var typing: Bool
+
+  private func send() {
+    guard room.connected, !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+          draft.utf16.count <= 160 else { return }
+    room.say(draft)
+    draft = ""
+    typing = true
+  }
+
+  var body: some View {
+    ZStack {
+      Color.black.opacity(0.25).ignoresSafeArea().onTapGesture(perform:close)
+      content
+        .frame(maxWidth:510,maxHeight:520)
+        .background(.regularMaterial,in:.rect(cornerRadius:20))
+        .environment(\.colorScheme,.dark)
+    }
+    .accessibilityAction(.escape,close)
+    .onAppear { room.chatVisible = true; typing = !showMembers }
+    .onDisappear { room.chatVisible = false }
+  }
+
+  private var content: some View {
+    VStack(spacing:12) {
+      HStack {
+        Text(roomText("Chat",vision:"聊天室")).font(.headline)
+        Spacer()
+        Button {
+          showMembers.toggle()
+          typing = !showMembers
+        } label: {
+          Label(room.occupancy,systemImage:"person.2.fill").monospacedDigit()
+        }.accessibilityLabel(roomText("Members",vision:"成員"))
+        Button(roomText("Done",vision:"完成"),action:close)
+      }
+      if showMembers {
+        ScrollView {
+          ForEach(room.members) { member in
+            HStack {
+              Image(systemName:member.id == 0 ? "person.crop.circle.fill" : "person")
+              Text(verbatim:member.name).lineLimit(1)
+              Spacer()
+              Text(member.seats.isEmpty ? roomText("Watching",vision:"旁觀") : member.position)
+                .font(.caption.bold()).foregroundStyle(.secondary)
+            }.padding(.vertical,6)
+          }
+        }
+      } else {
+        ScrollViewReader { proxy in
+          ScrollView {
+            LazyVStack(alignment:.leading,spacing:9) {
+              ForEach(room.chat) { line in
+                HStack(alignment:.firstTextBaseline,spacing:8) {
+                  Text(verbatim:line.author).font(.subheadline.bold()).foregroundStyle(line.authorColor).lineLimit(1)
+                  Text(verbatim:line.text).fixedSize(horizontal:false,vertical:true)
+                }.id(line.id)
+              }
+            }.frame(maxWidth:.infinity,alignment:.leading)
+          }.onChange(of:room.chat.last?.id,initial:true) {
+            if let id = room.chat.last?.id { proxy.scrollTo(id,anchor:.bottom) }
+          }
+        }
+      }
+      HStack {
+        TextField(roomText("Message",vision:"輸入訊息"),text:$draft)
+          .textFieldStyle(.roundedBorder).focused($typing).submitLabel(.send).onSubmit(send)
+          .onChange(of:typing) { if typing { showMembers = false } }
+        if draft.utf16.count > 140 { Text("\(draft.utf16.count)/160").font(.caption) }
+        Button(action:send) { Image(systemName:"arrow.up.circle.fill").font(.title2) }
+          .accessibilityLabel(roomText("Send",vision:"傳送"))
+          .disabled(draft.utf16.count > 160 || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+      }.disabled(!room.connected)
+    }.padding()
   }
 }

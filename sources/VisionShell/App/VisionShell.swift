@@ -56,6 +56,13 @@ struct Player: View {
     }
   }
   @State private var roomPanel = false
+  @State private var showChat = false
+  @State private var showMembers = false
+  private func openChat(members: Bool = false) {
+    resumeGame()
+    showMembers = members
+    showChat = true
+  }
   @State private var sharing: SharedInvite?
   private func resumeGame() {
     sharing = nil
@@ -82,6 +89,7 @@ struct Player: View {
       do {
         screen = try game.load(url) {
           room.close()
+          showChat = false
           roomPanel = false
           sharing = nil
           soundRetry?.cancel()
@@ -125,10 +133,7 @@ struct Player: View {
 
   private var library: some View {
     VStack(alignment: .leading, spacing: 20) {
-      HStack(alignment: .firstTextBaseline, spacing: 14) {
-        Text("NX2Vision").font(.largeTitle.bold())
-        Text("by @gydisme").font(.subheadline).foregroundStyle(.secondary)
-      }
+      Text("NX2Apple").font(.largeTitle.bold())
       Label(
         controller ? "P1 實體手把已連線" : "請將實體手把連接到 Vision Pro 以操作 P1",
         systemImage: "gamecontroller.fill"
@@ -169,10 +174,16 @@ struct Player: View {
         .foregroundStyle(primary < 0 ? Color.orange : Color.mint)
         .lineLimit(1).padding(.leading, 14)
       Button {
+        showChat = false
         if roomPanel { resumeGame() } else { showRoom() }
       } label: {
         Label(room.badge, systemImage: "gearshape.fill")
       }.tint(room.connected ? .mint : nil)
+      if room.connected {
+        Button { openChat() } label: {
+          Label("聊天室",systemImage:room.unread ? "message.badge.fill" : "message.fill")
+        }
+      }
       Button {
         recoverAudio(manual: true)
       } label: {
@@ -189,6 +200,7 @@ struct Player: View {
         GameScreen(game: screen)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(.black)
+          .overlay(alignment: .top) { RoomToasts(room:room).padding(.top,18).allowsHitTesting(false) }
           .clipShape(RoundedRectangle(cornerRadius: 18))
           .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.16)))
           .ornament(attachmentAnchor: .scene(.top), contentAlignment: .bottom) { televisionTools }
@@ -202,8 +214,11 @@ struct Player: View {
     }.frame(minWidth: 960, minHeight: screen == nil ? 560 : 540)
       .background(WindowSizing(playing: screen != nil))
       .overlay {
-        if roomPanel && screen != nil {
-          RoomPanel(resume: resumeGame, share: { sharing = SharedInvite(url: $0) }, room: room)
+        if showChat && screen != nil {
+          RoomChat(room:room,showMembers:showMembers) { showChat = false }
+        } else if roomPanel && screen != nil {
+          RoomPanel(resume: resumeGame, share: { sharing = SharedInvite(url: $0) }, room: room,
+                    openMembers: { openChat(members:true) })
         }
       }
       .onChange(of: room.invite) {
@@ -212,6 +227,9 @@ struct Player: View {
         } else if room.invite == nil {
           sharing = nil
         }
+      }
+      .onChange(of: room.guests.count) { previous, current in
+        if current > previous { sharing = nil }
       }
       .sheet(item: $sharing) { item in
         RoomShare(url: item.url) {
@@ -230,7 +248,7 @@ struct Player: View {
       }
     }
       .alert(
-        "NX2Vision", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+        "NX2Apple", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
       ) {
         Button("好") { error = nil }
       } message: {

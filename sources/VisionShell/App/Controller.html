@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090e16">
-<title>NX2Vision ・ 共玩</title>
+<title>NX2Apple ・ 共玩</title>
 <style>
 :root{color-scheme:dark;--mint:#71f0cf;font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
@@ -24,7 +24,7 @@ button:disabled{opacity:.6}
 #join{font-size:17px;font-weight:700;background:var(--mint);color:#072826;width:100%;margin:18px 0 14px;padding:14px}
 #player,#pad{position:absolute;inset:0}
 #pad,#panel,#player:has(#panel[hidden]){touch-action:none}
-#player{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#player{--menu-x:50%;--talk-top:calc(env(safe-area-inset-top) + 49px);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .key,.stick,#dpad,#menu{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);padding:0;touch-action:none}
 .key,.stick,#menu{color:white;font-weight:650;border-radius:50%;background:#142232ad;border:1px solid #ffffff75;box-shadow:inset 0 -2px #0002,0 2px 5px #0003;text-shadow:0 1px 3px #0007}
 .key.pill{border-radius:40px}
@@ -33,9 +33,14 @@ button:disabled{opacity:.6}
 .stick i{width:40%;height:40%;pointer-events:none;border-radius:50%;background:#ecf3ffd9;box-shadow:0 2px 8px #0005;border:1px solid #ffffff55}
 #camera{pointer-events:none}
 #dpad .key{width:36%;height:36%;font-size:1em;border-radius:30%}
+#hostEditing{position:absolute;top:calc(var(--talk-top) + 45px);left:var(--menu-x);transform:translateX(-50%);width:max-content;max-width:90%;pointer-events:none;display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:18px;color:white;background:#08141fe6;font-size:13px;font-weight:600;box-shadow:0 2px 8px #0003}
+#hostEditing::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mint)}
 #hint{position:absolute;bottom:45%;width:min(50%,360px);text-align:center;left:50%;transform:translateX(-50%);border-radius:15px;background:#0a1521df;padding:10px;font-size:13px;pointer-events:none}
 #menu{left:50%;top:calc(env(safe-area-inset-top) + 25px);width:38px;height:38px;background:#0d1c2de0}
+#recover{position:absolute;z-index:2;top:38%;left:50%;transform:translate(-50%,-50%);max-width:60%;background:#112632f2;color:var(--mint);font-size:14px;touch-action:manipulation}
 #menu svg{width:70%;fill:currentColor}
+#count,#panelCount{font:600 12px/1.4 system-ui;font-variant-numeric:tabular-nums;color:var(--mint);white-space:nowrap}
+#count{position:absolute;left:calc(100% + 4px);border-radius:12px;background:#0d1c2de0;padding:3px 7px;pointer-events:none}
 #play.expanded{background:#000}
 #play.expanded video{left:50%!important;top:50%!important;width:100%!important;height:100%!important}
 #panel{position:absolute;grid-template-rows:minmax(0,1fr);inset:0;display:grid;place-items:center;background:#040c1680;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -47,6 +52,11 @@ button:disabled{opacity:.6}
 .primary{background:var(--mint);color:#082829;font-weight:650}
 #edit{flex:1}
 #exit{color:#ffbfae}
+.nickname{min-width:0;width:100%;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text;touch-action:manipulation;border:1px solid #ffffff40;background:#142534;color:white;border-radius:12px;padding:10px 12px}
+.nickname::placeholder{color:#b4c5d7}
+#startName{margin-top:8px}
+#rename,#resume,#nameLabel{flex-shrink:0}
+#status,#hint,#badge{overflow-wrap:anywhere}
 select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color:white}
 #bar{position:absolute;left:50%;transform:translateX(-50%);top:max(6px,env(safe-area-inset-top));padding:6px 9px;background:#0a1521ed;border:1px solid #ffffff32;border-radius:21px;display:flex;gap:9px;align-items:center;justify-content:center;width:max-content;max-width:94%;flex-wrap:wrap}
 #bar.low{top:auto;bottom:max(6px,env(safe-area-inset-bottom))}
@@ -57,6 +67,25 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
 .editing [data-control].dragging{outline:3px solid var(--mint);z-index:1}
 @media(max-height:340px){.card{padding:10px 15px}.card .row+.row,.card small{margin-top:6px}}
 #badge{position:absolute;inset:42% 12% auto;text-align:center;color:var(--mint);pointer-events:none;font-size:15px}
+#talk{position:absolute;left:var(--menu-x);top:var(--talk-top);transform:translateX(-50%);width:38px;height:38px;padding:8px;background:#0d1c2dc9;display:grid;place-items:center}
+#talk svg{width:100%;fill:var(--mint)}
+#menu[hidden]+#talk,#screen[hidden]~#player #toasts,#player:has(#social:not([hidden])) #toasts{display:none}
+#talk.unread:after{position:absolute;right:0;top:0;content:"";background:var(--mint);border-radius:50%;width:9px;height:9px}
+#toasts{position:absolute;pointer-events:none;top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:min(39%,370px)}
+@media(orientation:landscape){
+  #player:has(#pad:not([hidden])) #toasts{left:max(11%,calc(env(safe-area-inset-left) + 66px));width:min(24%,300px)}
+}
+#toasts div{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;background:#07101999;border-radius:11px;width:fit-content;padding:5px 9px;margin-bottom:4px;font-size:13px;line-height:1.25;color:white;text-shadow:0 1px 2px #000;animation:vanish 4.6s both}
+@keyframes vanish{0%,87%{opacity:1}100%{opacity:0}}
+#social{position:absolute;inset:0;display:grid;place-items:center;background:#040c1677;touch-action:pan-y}
+#social .card{display:flex;flex-direction:column;gap:10px;height:min(425px,95%);width:min(94%,440px)}
+#feed,#roster{min-height:0;flex:1;overflow-y:auto;touch-action:pan-y;overflow-wrap:anywhere}
+#feed div,#roster div{padding:6px 0}
+#roster div{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#roster span{color:#c3d0db;flex-shrink:0}
+#feed b,#toasts b{color:var(--mint)}
+#social button{white-space:nowrap}
+#panelCount{color:var(--mint)}
 </style>
 <main id="play" hidden>
   <video id="screen" playsinline webkit-playsinline autoplay muted disablepictureinpicture></video>
@@ -64,20 +93,40 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
     <div id="badge" hidden></div><div id="pad"></div>
     <div id="hint" hidden></div>
     <button id="menu" aria-label="手把設定"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    <button id="talk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-6 4v-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/></svg><span id="count" hidden></span></button>
+    <div id="toasts" aria-hidden="true"></div>
+    <div id="hostEditing" role="status" hidden></div>
+    <section id="social" hidden>
+      <div class="card">
+        <div class="row"><strong id="socialTitle"></strong><button id="switchSocial"></button><button id="closeChat"></button></div>
+        <div id="roster" hidden></div>
+        <div id="feed" role="log"></div>
+        <div class="row"><input class="nickname" id="chatInput" maxlength="160" autocomplete="off" enterkeyhint="send"><button class="primary" id="sendChat"></button></div>
+      </div>
+    </section>
     <section id="panel" hidden>
       <div class="card">
-        <div class="row"><span id="status">連線中</span><button class="primary" id="resume">繼續遊戲</button></div>
+        <div class="row"><span id="status">連線中</span><button id="members"><span id="memberLabel"></span> <span id="panelCount"></span></button><button class="primary" id="resume">繼續遊戲</button></div>
+        <div class="row">
+          <label for="nickname" id="nameLabel">暱稱</label>
+          <input class="nickname" id="nickname" maxlength="20" autocomplete="off" enterkeyhint="done">
+          <button id="rename">儲存</button>
+        </div>
         <div class="row">
           <button id="full">全螢幕</button>
           <select id="stream" aria-label="串流模式">
-            <option value="0">低延遲 540p60</option><option value="1">高畫質 720p30</option><option value="2">純手把</option>
+            <option value="2">純手把</option><option value="3">480p</option>
+            <option value="0" selected>540p</option><option value="1">720p</option>
           </select>
         </div>
+        <small id="streamLock" hidden>目前由主機統一設定串流模式</small>
         <div class="row"><label for="scheme" id="source">讀取主機設定…</label>
           <select id="scheme" disabled><option value="">跟隨主機</option><option value="0">2D</option><option value="1">3D</option></select>
         </div>
         <div class="row"><button id="edit" disabled>調整按鍵</button><button id="restore" disabled>還原主機設定</button></div>
         <small id="note">此處只會變更這支手機的設定。</small>
+        <div class="row"><small id="videoState" role="status"></small><button id="retryVideo">恢復畫面</button></div>
+        <small id="keyboardHelp" hidden></small>
         <small id="gamepadStatus" role="status"></small>
         <small id="touchMode" hidden></small>
         <div class="row"><button id="sound">靜音</button><button id="mode">手把</button><button id="exit">離開</button></div>
@@ -89,12 +138,14 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
       <button id="flip" aria-label="移動工具列">↕</button><button id="cancel">取消</button><button id="save" class="primary">完成</button>
     </div>
   </div>
+  <button id="recover" hidden></button>
 </main>
 <section id="start">
   <article>
-    <div class="logo"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M14 6h12Q34 4 36 16l2 9q-2 8-8 1l-4-5H14l-4 5q-6 7-8-1l2-9Q6 4 14 6Z"/><path d="M9 14h7m-3.5-3.5v7m14-3h.1m3.5-3.5h.1"/></svg>NX2Vision</div>
+    <div class="logo"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M14 6h12Q34 4 36 16l2 9q-2 8-8 1l-4-5H14l-4 5q-6 7-8-1l2-9Q6 4 14 6Z"/><path d="M9 14h7m-3.5-3.5v7m14-3h.1m3.5-3.5h.1"/></svg>NX2Apple</div>
     <h1>加入多人遊戲</h1>
     <p id="message">請與 Vision Pro 連上同一個 Wi-Fi，並將手機橫放。</p>
+    <input class="nickname" id="startName" maxlength="20" autocomplete="off" enterkeyhint="go">
     <button id="join">加入遊戲</button>
     <small>使用螢幕按鍵，或連接手機手把後按任一鍵。<br>不需要開啟相機或麥克風。</small>
   </article>
@@ -102,14 +153,15 @@ select{font:inherit;padding:6px 10px;border-radius:10px;background:#28374b;color
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const bridge = window.nxRemote;
 const key = location.hash.slice(1);
 if (key) history.replaceState(null,'',location.pathname);
-let pc, channel, audio, audioAt=0, quiet=false, timeout, tipTimer, raf, timer;
+let pc, channel, audio, quiet=false, timeout, tipTimer, raf, timer;
 let seq=0, hideTouch=false, touchOverride=null, touchAvailability=null, previous=[], lastAt=0, ended=false;
 const keys=[], touches=new Map(), sticks=[];
 const blank=()=>[0,0,0,0,0];
 let touch=blank();
-const fast=()=>$('stream').value==='0';
+const fast=()=>$('stream').value!=='1';
 function tip(s){$('hint').textContent=s;$('hint').hidden=false;clearTimeout(tipTimer);tipTimer=setTimeout(()=>$('hint').hidden=true,3600)}
 // Input slots are stable across unplugging another controller. Only the host
 // allocates player numbers. A single snapshot also releases missing devices.
@@ -128,7 +180,7 @@ function send(values,force=false){
     }
     mask=1;
     for(let i=0;i<4;i++)if(sources[i]!==null)mask|=2<<i;
-    values=[...(silent?blank():values)];
+    values=[...(silent||!touchAvailability?blank():values)];
     for(const index of sources){
       const g=list.find(g=>g.index===index);
       values.push(...(g&&!silent?controller(g):blank()));
@@ -143,19 +195,145 @@ function send(values,force=false){
   values.forEach((v,i)=>buf.setInt16(i*2+6,v,true));
   channel.send(buf.buffer);
 }
+// Keep names on the peer connection, separate from input snapshots. The
+// channel is unordered, so retry until the host echoes the newest revision.
+const nameField=$('nickname'), startName=$('startName');
+const nameText=(zh,en)=>navigator.language.startsWith('zh')?zh:en;
+$('hostEditing').textContent=nameText('主機調整控制中','Host is adjusting controls');
+startName.placeholder=nameText('暱稱（選填，預設 Player X）','Nickname (optional, defaults to Player X)');
+startName.setAttribute('aria-label',startName.placeholder);
+$('nameLabel').textContent=nameText('暱稱','Nickname');
+$('rename').textContent=nameText('儲存','Save');
+let pendingName=null, nameSeq=0, nextNameSend=0;
+function flushName(){
+  if(!pendingName||performance.now()<nextNameSend||channel?.readyState!=='open'||channel.bufferedAmount>2048)return;
+  channel.send(pendingName);
+  nextNameSend=performance.now()+600;
+}
+function setNickname(value){
+  const bytes=new TextEncoder().encode(value.trim().slice(0,20));
+  const packet=new Uint8Array(68);
+  packet[0]=1;packet[1]=bytes.length;
+  new DataView(packet.buffer).setUint16(2,++nameSeq,true);
+  packet.set(bytes,4);
+  pendingName=packet;nextNameSend=0;
+  nameField.value=value.trim();
+  flushName();
+}
+$('rename').onclick=()=>{nameField.blur();setNickname(nameField.value)};
+for(const [field,button] of [[nameField,'rename'],[startName,'join']]){
+  field.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&!e.repeat){e.preventDefault();$(button).click()}
+  };
+}
+let chatChannel, roster=null;
+const composer=$('chatInput'), feed=$('feed'), toasts=$('toasts');
+const chatLabel=nameText('聊天室','Chat'), memberLabel=nameText('成員','Members');
+$('talk').setAttribute('aria-label',chatLabel);
+$('memberLabel').textContent=memberLabel;
+$('closeChat').textContent=nameText('完成','Done');
+$('sendChat').textContent=nameText('傳送','Send');
+composer.placeholder=nameText('輸入訊息','Message');
+composer.setAttribute('aria-label',composer.placeholder);
+function addLine(author,text,event=false,rgb=null){
+  const item=document.createElement('div'), tag=document.createElement('b');
+  if(Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff)tag.style.color='#'+rgb.toString(16).padStart(6,'0');
+  tag.textContent=author+'  ';item.append(tag,document.createTextNode(text));
+  const atEnd=feed.scrollHeight-feed.scrollTop-feed.clientHeight<32;
+  feed.append(item);
+  if(feed.childElementCount>40)feed.firstChild.remove();
+  if(atEnd)feed.scrollTop=feed.scrollHeight;
+  if($('social').hidden||feed.hidden){
+    if(!event)$('talk').classList.add('unread');
+    if(!$('screen').hidden&&$('social').hidden){
+      const line=item.cloneNode(true);
+      toasts.append(line);
+      if(toasts.childElementCount>3)toasts.firstChild.remove();
+      // WebKit can suspend CSS animations while the page is occluded.
+      const expiry=setTimeout(()=>line.remove(),4700);
+      line.onanimationend=()=>{clearTimeout(expiry);line.remove()};
+    }
+  }
+}
+function renderMembers(next){
+  if(!Array.isArray(next.members))return;
+  const current=new Map();
+  $('roster').replaceChildren();
+  for(const [id,name,seats] of next.members){
+    current.set(id,name);
+    const row=document.createElement('div'), label=document.createElement('b'), position=document.createElement('span');
+    label.textContent=name+(id===0?nameText('（主機）',' (host)'):id===next.device?nameText('（我）',' (you)'):'');
+    position.textContent=seats.length?seats.map(n=>'P'+n).join(' · '):nameText('旁觀','Watching');
+    row.append(label,position);$('roster').append(row);
+    if(roster&&!roster.has(id))addLine('＋',name,true);
+    else if(roster&&roster.get(id)!==name)addLine(roster.get(id),'→ '+name,true);
+  }
+  if(roster)for(const [id,name] of roster)if(!current.has(id))addLine('−',name,true);
+  roster=current;
+  $('talk').hidden=current.size<2;
+}
+function showSocial(members){
+  $('panel').hidden=$('menu').hidden=$('hint').hidden=true;
+  $('social').hidden=false;release();
+  $('roster').hidden=!members;feed.hidden=members;
+  $('socialTitle').textContent=members?memberLabel:chatLabel;
+  $('switchSocial').textContent=members?chatLabel:memberLabel;
+  if(!members){
+    $('talk').classList.remove('unread');
+    feed.scrollTop=feed.scrollHeight;
+    composer.focus();
+  }else composer.blur();
+}
+$('talk').onclick=()=>showSocial(false);
+$('members').onclick=()=>showSocial(true);
+$('switchSocial').onclick=()=>showSocial(!feed.hidden);
+composer.onfocus=()=>{if(feed.hidden)showSocial(false)};
+$('closeChat').onclick=()=>{
+  composer.blur();$('social').hidden=true;$('menu').hidden=false;release();
+};
+$('sendChat').onclick=()=>{
+  const value=composer.value.trim();
+  if(!value||chatChannel?.readyState!=='open'||chatChannel.bufferedAmount>4096)return;
+  chatChannel.send(value);composer.value='';composer.focus();
+  $('sendChat').disabled=true;
+  setTimeout(()=>$('sendChat').disabled=false,400);
+};
+composer.onkeydown=e=>{
+  if(e.isComposing||e.repeat)return;
+  if(e.key==='Enter'){e.preventDefault();$('sendChat').click()}
+  if(e.key==='Escape')$('closeChat').click();
+};
 function receiveRoom(next){
   if(next.room<=revision)return;
   revision=next.room;requested=255;room=next;
   $('stream').value=String(next.stream);
+  $('stream').disabled=!!next.locked;
+  $('streamLock').hidden=!next.locked;
   const only=next.stream===2;
   $('screen').hidden=only;
+  $('retryVideo').disabled=only;
+  if(only){$('recover').hidden=true;$('videoState').textContent='純手把'}
+  else startVideo();
   $('sound').disabled=only;
   const labels=next.slots.map((seat,i)=>i&&!(mask&(1<<i))?'':(i?'手把'+i:'觸控')+' '+(seat?'P'+seat:'待命')).filter(Boolean);
-  const summary='Safari '+' ABCDEFG'[next.device]+' ・ '+labels.join(' / ');
+  const fallback='Player '+(next.device+1);
+  nameField.placeholder=fallback;
+  if(pendingName&&next.nameSeq===nameSeq){
+    pendingName=null;
+    if(document.activeElement!==nameField)nameField.value=next.name===fallback?'':next.name;
+  }
+  const summary=(next.name||fallback)+' ・ '+labels.join(' / ');
+  renderMembers(next);
+  $('count').hidden=!next.occupancy;
+  $('count').textContent=$('panelCount').textContent=next.occupancy||'';
+  $('menu').setAttribute('aria-label',[nameText('手把設定','Controller settings'),next.occupancy].join(' '));
   $('status').textContent=summary;
   $('badge').hidden=!only;
   $('badge').textContent=(next.tv?'看電視':'看主機')+' ・ '+summary;
-  tip(summary+(next.paused?' ・ 主機分配中':''));
+  // A backgrounded host also pauses input. Only the controller panel sets this flag.
+  $('hostEditing').hidden=!next.editingControls;
+  if(next.editingControls)$('hint').hidden=true;
+  else if(!next.paused&&!only)tip(summary);
   updateTouchVisibility();
   const single=['','Joy-Con L','Joy-Con R'][next.touchStyle];
   $('touchMode').hidden=!single;
@@ -163,7 +341,7 @@ function receiveRoom(next){
   tune(pc.getReceivers().find(r=>r.track?.kind==='video'));
 }
 function reset(){
-  touch=blank();touches.clear();
+  touch=blank();touches.clear();keyboardMask=0;
   for(const el of keys)el.classList.remove('down');
   for(const el of sticks){el.classList.remove('down');el.firstChild.style.transform='none'}
   send(blank(),true);
@@ -171,13 +349,14 @@ function reset(){
 const pad=$('pad'), controls=new Map(), memory=new Map();
 let host=null, viewport=[], seqLayout=0, accepted=-1, fingerprint='', lastQuery=0;
 let prefs={}, draft=null, drag=null, storageKey='', dirtyStorage=false;
-const paused=()=>!!draft||!$('panel').hidden;
+const paused=()=>!!draft||!$('panel').hidden||!$('social').hidden;
 function updateTouchVisibility(){
-  const available=!!room?.slots[0]||mask===1;
+  const available=!!room?.slots[0];
   if(available!==touchAvailability)touchOverride=null;
   touchAvailability=available;
   $('mode').disabled=!available;
-  const hide=touchOverride??!available;
+  if(!available&&draft){endEdit();return}
+  const hide=!available||!!touchOverride;
   if(!draft&&hide!==hideTouch)choose(hide);
 }
 const layoutMode=()=>prefs.mode??(host.mode===1?1:0);
@@ -247,7 +426,10 @@ function drawLayout(){
   const mode=layoutMode(), items=host.layouts[mode];
   position($('screen'),...host.video);
   const [x,y,d]=items.menu;
-  position($('menu'),x,y,Math.max(32,d),Math.max(32,d));
+  const menuSize=Math.max(32,d);
+  position($('menu'),x,y,menuSize,menuSize);
+  $('player').style.setProperty('--menu-x',x+'px');
+  $('player').style.setProperty('--talk-top',(y+menuSize/2+8)+'px');
   for(const [name,el] of controls){
     const toggle=name==='stick'?1:name==='dpad'?2:name==='4'||name==='5'?8:0;
     el.hidden=!items[name]||(toggle!==0&&!showControl(toggle));
@@ -314,6 +496,7 @@ function tune(receiver){
   }catch{} // Optional hint. The browser still chooses a safe playback delay.
 }
 $('stream').onchange=()=>{
+  if(room?.locked){$('stream').value=String(room.stream);return}
   requested=Number($('stream').value);
   tune(pc.getReceivers().find(r=>r.track?.kind==='video'));
   queryLayout();
@@ -356,7 +539,7 @@ $('cancel').onclick=endEdit;
 for(const event of ['touchstart','touchmove','touchend','gesturestart','gesturechange','dblclick']){
   $('player').addEventListener(event,e=>{
     const gesture=event==='gesturestart'||event==='gesturechange';
-    if(e.cancelable&&(gesture||!e.target.closest('#menu,.card,#bar')))e.preventDefault();
+    if(e.cancelable&&(gesture||!e.target.closest('#menu,#talk,.card,#bar')))e.preventDefault();
   },{passive:false});
 }
 pad.addEventListener('pointerdown',e=>{
@@ -395,9 +578,41 @@ function button(i,name){
   };
   el.onpointerup=el.onpointercancel=el.onlostpointercapture=e=>{if(touches.delete(e.pointerId))update()};
 }
+// Keyboard and pointer input share one virtual controller, leaving all four
+// physical gamepad slots available. Codes refer to physical key positions.
+const keyboardBits=new Map([
+  ['KeyW',13],['KeyA',12],['KeyS',15],['KeyD',14],
+  ['ArrowRight',0],['ArrowDown',1],['ArrowUp',2],['ArrowLeft',3]
+]);
+let keyboardMask=0;
+const keyboardHelp=$('keyboardHelp');
+keyboardHelp.textContent=navigator.language.startsWith('zh')
+  ? '鍵盤 · WASD 控制方向，→ A、↓ B、↑ X、← Y（共用觸控席位）'
+  : 'Keyboard · WASD moves, → A, ↓ B, ↑ X, ← Y (shares the touch slot)';
+keyboardHelp.hidden=!matchMedia('(any-pointer: fine)').matches;
+function keyboardInput(event){
+  const index=keyboardBits.get(event.code);
+  if(index===undefined)return;
+  const bit=1<<index, down=event.type==='keydown';
+  if(down){
+    if(!touchAvailability||ended||document.hidden||paused()||channel?.readyState!=='open'||
+       event.isComposing||event.metaKey||event.altKey||event.ctrlKey||
+       event.target?.isContentEditable||event.target?.closest?.('input,textarea,select'))return;
+    event.preventDefault();
+    if(event.repeat||keyboardMask&bit)return;
+    keyboardMask|=bit;
+    keyboardHelp.hidden=false;
+  }else{
+    if(!(keyboardMask&bit))return;
+    keyboardMask&=~bit;
+  }
+  update();
+}
+window.addEventListener('keydown',keyboardInput);
+window.addEventListener('keyup',keyboardInput);
 function update(){
-  touch[0]=0;
-  for(const el of keys)el.classList.remove('down');
+  touch[0]=keyboardMask;
+  keys.forEach((el,i)=>el.classList.toggle('down',!!(keyboardMask&(1<<i))));
   for(const el of touches.values()){touch[0]|=1<<Number(el.dataset.index);el.classList.add('down')}
   send(touch);
 }
@@ -500,27 +715,48 @@ function poll(){
   raf=requestAnimationFrame(poll);
 }
 $('mode').onclick=()=>{touchOverride=!hideTouch;choose(touchOverride)};
+// A sequence number maps every unordered PCM block to its own playback time.
+// Keep local play responsive and increase the lead only after a late arrival.
+let soundSeq, soundTime=0, soundLead=0, lastBlock=0;
 function sound(data){
-  if(room?.stream===2||quiet||!audio||audio.state!=='running'||data.byteLength!==960||audioAt>audio.currentTime+(fast() ? .08:.14))return;
-  const pcm=new Int16Array(data), b=audio.createBuffer(1,480,24000), out=b.getChannelData(0);
+  if(room?.stream===2||quiet||!audio||audio.state!=='running'||data.byteLength!==962)return;
+  const n=new DataView(data).getUint16(0,true), now=audio.currentTime;
+  const gap=soundSeq===undefined?0:((n-soundSeq+32768)&65535)-32768;
+  const base=bridge?(fast() ? .060:.090):(fast() ? .025:.045);
+  let at=soundTime+gap*.020;
+  if(soundSeq===undefined||now-lastBlock>.35||gap>16){
+    soundLead=base;
+    at=now+soundLead;
+  }else if(gap<=0){
+    if(!gap||gap < -8||at<now+.003)return;
+  }else if(at<now+.003){
+    soundLead=Math.min(.140,Math.max(base,soundLead+.020));
+    at=now+soundLead;
+  }else if(at>now+.20)return;
+  if(soundSeq===undefined||gap>0||now-lastBlock>.35){
+    soundTime=at;soundSeq=n;lastBlock=now;
+  }
+  const pcm=new Int16Array(data,2), b=audio.createBuffer(1,480,24000), out=b.getChannelData(0);
   for(let i=0;i<480;i++)out[i]=pcm[i]/32768;
   const node=audio.createBufferSource();node.buffer=b;node.connect(audio.destination);
-  if(audioAt<audio.currentTime)audioAt=audio.currentTime+(fast() ? .025:.045);
-  node.start(audioAt);audioAt+=.02;
+  node.start(at);
 }
 $('sound').onclick=()=>{quiet=!quiet;audio?.resume();$('sound').textContent=quiet?'開聲音':'靜音'};
 function end(message){
   if(ended)return;
-  ended=true;reset();clearTimeout(timeout);clearInterval(timer);cancelAnimationFrame(raf);
+  ended=true;reset();clearTimeout(timeout);clearInterval(timer);clearInterval(videoTimer);cancelAnimationFrame(raf);
   if(nativeFull()===play){
     try{Promise.resolve((document.exitFullscreen||document.webkitExitFullscreen).call(document)).catch(()=>{})}catch{}
   }
-  channel?.close();pc?.close();audio?.close();
+  feed.replaceChildren();toasts.replaceChildren();$('roster').replaceChildren();
+  composer.value='';roster=null;room=null;chatChannel?.close();
+  bridge?.stop();channel?.close();pc?.close();audio?.close();
   $('screen').srcObject=null;$('start').hidden=false;$('play').hidden=true;$('join').hidden=true;
+  startName.hidden=true;
   $('message').textContent=message;
 }
-$('exit').onclick=()=>end('你已離開遊戲。再次加入需要新的邀請。');
-window.addEventListener('pagehide',() => end('連線已結束，請向朋友索取新邀請。'));
+$('exit').onclick=()=>end('你已離開遊戲。房間開放時，可以再次開啟原連結。');
+window.addEventListener('pagehide',() => end('連線已結束，可重新開啟原連結。'));
 window.addEventListener('gamepadconnected',()=>send(touch,true));
 window.addEventListener('gamepaddisconnected',e=>{
   if(e.gamepad)activatedPads.delete(e.gamepad.index);
@@ -530,38 +766,136 @@ function release(){stopDrag();for(const stick of sticks)stick.release();reset()}
 window.addEventListener('blur',release);
 document.addEventListener('visibilitychange',release);
 document.addEventListener('contextmenu',e=>e.preventDefault());
+const video=$('screen'), recovery=$('recover'), videoState=$('videoState');
+let videoTrack, lastFrame=0, videoTimer, lastPosition=-1, lastRepair=0;
+const videoWanted=()=>!ended&&!document.hidden&&!play.hidden&&!video.hidden;
+function presentFrame(){
+  lastFrame=performance.now();
+  recovery.hidden=true;
+  const size=video.videoWidth+' × '+video.videoHeight+(room?.fps?' · '+room.fps+' fps '+nameText('上限','max'):'');
+  if(videoState.textContent!==size)videoState.textContent=size;
+}
+function startVideo(rebind=false){
+  if(!videoWanted()||!videoTrack)return;
+  video.muted=true;video.playsInline=true;
+  if(rebind||video.srcObject?.getVideoTracks()[0]!==videoTrack){
+    video.srcObject=new MediaStream([videoTrack]);
+    lastFrame=performance.now();
+  }
+  if(video.paused||rebind)video.play().catch(()=>{
+    if(!videoWanted()||!video.paused)return;
+    recovery.textContent='V2 · 點一下播放畫面';
+    recovery.hidden=false;
+  });
+}
+function attachVideo(receiver,track){
+  if(track.kind!=='video')return;
+  tune(receiver);
+  if(videoTrack!==track){
+    videoTrack=track;
+    track.onunmute=()=>startVideo();
+  }
+  startVideo();
+}
+async function checkVideo(){
+  if(!videoWanted()){recovery.hidden=true;return}
+  if(!video.requestVideoFrameCallback&&video.videoWidth&&video.currentTime>lastPosition){
+    lastPosition=video.currentTime;presentFrame();
+  }
+  if(performance.now()-lastFrame<3200)return;
+  const stats=await pc.getStats().catch(()=>null);
+  if(!videoWanted()||performance.now()-lastFrame<3200)return;
+  let packets=0,decoded=0;
+  stats?.forEach(r=>{
+    if(r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='video'){
+      packets+=r.packetsReceived||0;decoded+=r.framesDecoded||0;
+    }
+  });
+  const problem=!stats?'V? · 畫面中斷':!packets?'V0 · 未收到影像':
+    !decoded?'V1 · 尚未解碼':'V2 · 播放停頓';
+  videoState.textContent=problem;
+  recovery.textContent=problem+' · 點此恢復';
+  recovery.hidden=!$('panel').hidden||!!draft;
+  if(performance.now()-lastRepair>8000){
+    lastRepair=performance.now();
+    startVideo(true);
+  }
+}
+function resumeVideo(){
+  const receiver=pc.getReceivers().find(r=>r.track?.kind==='video');
+  if(receiver)videoTrack=receiver.track;
+  startVideo(true);
+  if(audio?.state==='suspended')audio.resume().catch(()=>{});
+}
+$('retryVideo').onclick=recovery.onclick=resumeVideo;
+document.addEventListener('visibilitychange',()=>startVideo());
+window.addEventListener('pointerup',()=>{
+  if(video.paused&&recovery.hidden)startVideo();
+},{passive:true});
 async function join(){
+  const initialName=(bridge?.nickname??startName.value).trim();
+  startName.disabled=true;
   $('join').disabled=true;$('join').textContent='正在連線…';
   try{
     if(!window.RTCPeerConnection)throw Error('請使用最新版 Safari 開啟完整邀請連結。');
-    const AC=window.AudioContext||window.webkitAudioContext;
-    if(AC){audio=new AC();audio.resume().catch(()=>{})}
-    pc=new RTCPeerConnection({iceServers:[]});
-    pc.addTransceiver('video',{direction:'recvonly'});
-    channel=pc.createDataChannel('P2',{negotiated:true,id:0,ordered:false,maxRetransmits:0});
+    if(bridge){
+      ({audio,pc,channel}=bridge);
+    }else{
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(AC){audio=new AC();audio.resume().catch(()=>{})}
+      pc=new RTCPeerConnection({iceServers:[]});
+      pc.addTransceiver('video',{direction:'recvonly'});
+      channel=pc.createDataChannel('P2',{negotiated:true,id:0,ordered:false,maxRetransmits:0});
+    }
+    chatChannel=pc.createDataChannel('chat',{negotiated:true,id:4,ordered:true});
+    chatChannel.onmessage=e=>{
+      if(ended||typeof e.data!=='string'||e.data.length>1400)return;
+      try{
+        const [author,text,rgb]=JSON.parse(e.data);
+        if(typeof author==='string'&&typeof text==='string')addLine(author,text,false,rgb);
+      }catch{}
+    };
     channel.binaryType='arraybuffer';
     channel.onmessage=e=>typeof e.data==='string'?receiveLayout(e.data):sound(e.data);
-    pc.ontrack=e=>{tune(e.receiver);$('screen').srcObject=new MediaStream([e.track]);$('screen').play().catch(()=>{})};
+    pc.ontrack=e=>attachVideo(e.receiver,e.track);
     timeout=setTimeout(()=>end('連線逾時。請確認 Wi-Fi 允許裝置互通，再索取新邀請。'),18000);
     channel.onopen=()=>{
       if(ended){channel.close();return}
-      clearTimeout(timeout);$('start').hidden=true;$('play').hidden=false;choose(false);queryLayout();poll();
+      clearTimeout(timeout);$('start').hidden=true;$('play').hidden=false;choose(!touchAvailability);queryLayout();poll();
+      if(initialName)setNickname(initialName);
+      const receiver=pc.getReceivers().find(r=>r.track?.kind==='video');
+      if(receiver)attachVideo(receiver,receiver.track);
+      if(video.requestVideoFrameCallback){
+        video.requestVideoFrameCallback(function frame(){
+          if(ended)return;
+          if(videoWanted())presentFrame();
+          video.requestVideoFrameCallback(frame);
+        });
+      }
+      videoTimer=setInterval(checkVideo,1500);
       new ResizeObserver(queryLayout).observe($('play'));
       window.addEventListener('resize',queryLayout);
-      timer=setInterval(()=>{if(document.hidden)send(blank(),true);
+      timer=setInterval(()=>{flushName();if(document.hidden)send(blank(),true);
         else if(performance.now()-lastQuery>(host?1900:350))queryLayout()},200);
       tip('已連線・點上方 ⋯ 調整手把');
     };
-    channel.onclose=()=>end('房間已關閉或連線中斷，請向朋友索取新邀請。');
+    channel.onclose=()=>end('連線中斷，請確認房間仍開放後再開啟原連結。');
+    if(bridge){
+      const receiver=pc.getReceivers().find(r=>r.track?.kind==='video');
+      if(receiver)attachVideo(receiver,receiver.track);
+      if(channel.readyState==='open')channel.onopen();
+      return;
+    }
     pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')end('無法連線，請確認兩台裝置位於相同 Wi-Fi。')};
     await pc.setLocalDescription(await pc.createOffer());
-    const result=await fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},
+    const result=await fetch('join',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({key,sdp:pc.localDescription.sdp})});
-    if(!result.ok)throw Error(result.status===403?'邀請已使用或失效，請取得新連結。':'無法加入，請確認房間或手把狀態。');
+    if(!result.ok)throw Error(result.status===429?'房間已滿，請等有人離開再開啟原連結。':result.status===403?'邀請已失效，請確認主機仍在分享。':'無法加入，請確認房間或手把狀態。');
     await pc.setRemoteDescription({type:'answer',sdp:await result.text()});
   }catch(e){end(e.message.includes('請')?e.message:'無法加入，請在 Safari 開啟新邀請並允許本機網路存取。')}
 }
-if(!key)end('邀請不完整。請重新開啟朋友分享的完整連結。');
+if(bridge)join();
+else if(!key)end('邀請不完整。請重新開啟朋友分享的完整連結。');
 $('join').onclick=join;
 </script>
 </html>

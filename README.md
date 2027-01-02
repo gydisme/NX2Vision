@@ -1,50 +1,56 @@
+<p align="center">
+  <img src="media/nx2vision-0.4.0/room.svg" width="100%" alt="NX2Vision 0.4.0 · One link. One room. Host on iPhone, iPad or Apple Vision Pro.">
+</p>
+
+<p align="center">
+  <a href="https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ"><img src="media/nx2vision-0.4.0/support.svg" width="304" alt="Support @gydisme with a one-time PayPal tip"></a><br>
+  <strong><a href="https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ">Buy me a coffee · 請我喝杯咖啡</a></strong> · NT$100 or any amount · 單次自由贊助
+</p>
+
+<p align="center">
+  <a href="https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0"><b>Get the 0.4.0 source kit</b></a> &nbsp; · &nbsp;
+  <a href="#play-together">Quick start</a> &nbsp; · &nbsp;
+  <a href="#controllers--displays">See the controls</a> &nbsp; · &nbsp;
+  <a href="#繁體中文">繁體中文</a>
+</p>
+
 # NX2Vision
 
-**Put the game on the TV. AirDrop an invite. Drag everyone into their seats.**
+**Put the game on the TV. Send one link to the group. Drag a friend into the next round.**
 
-Host on iPhone, iPad or Apple Vision Pro. Mix touch controls and physical controllers across up to eight seats in supported local multiplayer games. Friends only need Safari.
+I had one Vision Pro and a friend sitting next to me. I could hand them a controller, but they still couldn't see the game. Now they can open Safari, see the same game window, hear the audio and join in. An **iPhone or iPad can host the whole room** too.
 
-| Around the TV | On the host | On a friend's iPhone |
+| Around one TV | In different places | Between rounds |
 | --- | --- | --- |
-| Start Screen Mirroring on an iPhone or iPad. A Vision Pro host sends the game picture to Safari. | Open the gear, press a button to identify each controller and drag it to P1–P8. | Open a one-use AirDrop link. Watch the game in Safari or use the phone as a controller while watching the TV. |
+| Mirror an iPhone or iPad to the TV. AirDrop the link and turn each phone into a controller. | Send the same link in Messages. Friends can join from Wi-Fi or mobile data when a direct connection works. | Keep watching, chat or take a seat. The host can give up P1 and run the room without playing. |
 
-**A four-player setup** could use the host’s physical controller for P1, a friend's iPhone touchscreen for P2 and two gamepads paired to another guest phone for P3 and P4. The host assigns seats and chooses which phones receive video.
+**12 people in the room** means one host and up to 11 guest connections. **Eight player seats** are shared by all controllers. Each game sets its own player limit. One phone can supply more than one controller.
 
-[See the controller and display panel for both Joy-Con layouts](CHANGELOG.md#nx2vision-020).
+[What's new in 0.4.0](CHANGELOG.md#nx2vision-040) · [Build for iPhone or iPad](sources/PhoneRoom/README.md) · [Build for Vision Pro](#build-on-your-mac)
 
-An independent NX2Apple extension by [@gydisme](https://github.com/gydisme) · [Releases](https://github.com/gydisme/NX2Vision/releases) · [繁體中文說明](sources/VisionShell/README.md)
+> **Free MIT source preview by [@gydisme](https://github.com/gydisme).** Only the host needs a local build. Guests join in a browser. This hobby project includes no games or ready-to-install app. I may fix bugs, but I can't promise updates or individual support. The NX2Apple team is welcome to integrate the changes under the MIT license.
 
-## Why I built it
+## Controllers & Displays
 
-I had one Vision Pro and wanted to play with a friend sitting next to me. I could hand them a controller, but how would they see the game? I built a way to share the game window with their phone. Now we can also play around a TV, mix physical controllers with touch controls and switch seats between rounds.
+Press a button to light up its row. Drag the controller to P1–P8 or tap the row and then a seat. Drop one seated controller onto another seat to swap players. Move a controller to **Standby** to let someone else take over.
 
-> If NX2Vision helped a friend join your game with just their phone, you can leave a tip to support the project.
->
-> **[☕ Buy @gydisme a coffee via PayPal](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ)**
->
-> One-time tip · Suggested NT$100 or any amount you choose. NX2Vision is free to use.
+| Four seats · two Joy-Con together | Five seats · one Joy-Con each |
+| :---: | :---: |
+| <img src="media/nx2vision-0.4.0/paired.png" width="360" alt="Mika plays on touch, the host pairs two Joy-Con, Leo supplies two gamepads and Alex watches."> | <img src="media/nx2vision-0.4.0/split.png" width="360" alt="The same iPad supplies separate left and right Joy-Con for P1 and P2. Mika moves to P3 and Leo's gamepads occupy P4 and P5."> |
+| Mika watches the TV and uses touch for P1. The host plays P2 with both Joy-Con. Leo's phone supplies two gamepads for P3 and P4. | The same iPad now supplies two separate Joy-Con for P1 and P2. Mika and Leo's controllers move over. Alex stays on Standby and watches at 480p. |
 
-**Personal experiment · source preview.** I made this for fun. I have no plans to maintain it and can’t promise fixes, compatibility updates, installation help or replies. Please keep extension questions out of the upstream trackers.
+*The 0.4.0 iPad panel with simulated connections. The counter reads 4/12 in both examples because it counts the host and three guest devices.*
 
 ## Play together
 
-Only the host needs a local build. Pick a game that supports local multiplayer. Keep the host in the foreground and connect everyone to the same trusted Wi-Fi network.
+1. **Start a local multiplayer game.** Keep the host in the foreground. On iPhone or iPad, open the in-game gear and choose **Invite a friend**. On Vision Pro, use the gear above the window and choose **AirDrop 邀請**. Connect a physical controller to play locally on Vision Pro.
+2. **Share one private link.** Send it by AirDrop or Messages. Guests open it in Safari, pick a name or keep the default and tap **Join game**. The link works again when a space opens. **Stop sharing** closes admission while connected guests stay. Ending the game closes the room.
+3. **Pick the players.** Use **Controllers & Displays** to assign seats. Guests see a notice while the host adjusts controls. Close the panel to resume input. A spectator can watch without a touch overlay and take a seat later.
+4. **Chat without pausing the others.** Tap the speech bubble to type or check the member list. Names have distinct colors. Messages briefly appear over the picture and fade. A short chat history stays in memory for the session. New arrivals don't receive old messages.
 
-| Host | Invite a friend |
-| --- | --- |
-| [Apple Vision Pro](#build-on-your-mac) | Connect a physical controller. Open the gear above the game window and use the AirDrop button at the bottom. |
-| [iPhone or iPad](sources/PhoneRoom/README.md) | Open the in-game gear and choose **Invite via AirDrop**. Use **Controllers & Displays** to manage players. |
+**Guest controls.** A phone can supply touch and up to four standard gamepads if the browser exposes them. Press a button on each gamepad to activate it. On a PC, use **W A S D** for the directional pad and **→ A · ↓ B · ↑ X · ← Y** for the face buttons. Use the guest menu for layout, audio, name and fullscreen options. Fullscreen depends on the browser.
 
-1. Share one invitation per device. Each link works once and expires after five minutes. Up to seven guest phones can join.
-2. Have each friend open their link in Safari and tap the large mint-green button. The guest page and visionOS controls are in Traditional Chinese. The iOS host menu follows the app language.
-3. Press a button to identify a controller. Drag it to P1 through P8, or tap the controller and then a seat. Drag between occupied seats to swap. Close the panel to resume input, then enter the game's local multiplayer mode.
-4. For TV play with an iPhone or iPad host, start Screen Mirroring in Control Center. Choose **Controller only** for anyone watching the TV. On Vision Pro, Apple’s **Mirror My View** shares the wearer’s view. Use the NX2Vision Safari stream for a fixed game picture.
-
-**Vision Pro to a shared TV.** Try opening the invitation on an iPad, selecting **Low latency** for that guest and mirroring its screen to the TV from Control Center. Keep Safari open. This two-step setup can add delay and still needs an end-to-end test.
-
-iPhone and iPad hosts detect an external game display automatically. New guests start in **Controller only** mode when that display is active or three guests already have video. You can change each guest’s setting independently.
-
-**Eight seats are shared across all devices.** The game determines the actual player limit. One guest phone can supply touch controls and up to four standard controllers if Safari exposes them. Each guest can use the page’s **⋯** menu to adjust the layout, audio or fullscreen view.
+**TV or headset.** Use **Screen Mirroring** in Control Center on iPhone or iPad. For a Vision Pro host, open the room link in Safari for a fixed game picture. Apple's **Mirror My View** follows the wearer's view. Mirroring a receiving iPad to a TV adds another hop and still needs an end-to-end test.
 
 ## Joy-Con and motion
 
@@ -61,11 +67,21 @@ Connect Joy-Con to the host and open **Controllers & Displays**. Press a button 
 - **Shoulder buttons.** A single sideways controller may expose only SL and SR. In vertical grip or an app-paired set, the panel shows when SL substitutes for L or R and SR for ZL or ZR. A system pair uses its own triggers.
 - **Motion.** A green waveform indicates motion input. If the host reports no gyroscope, changing grip cannot enable it. In our iPhone tests, the system pair exposed R and ZR but no motion data. Safari gamepads send buttons and sticks only.
 
-## Privacy and performance
+## Stream settings
 
-AirDrop delivers the invitation. WebRTC carries the game picture, audio and inputs over the LAN. The host shares only the game surface and audio. No camera, microphone or hand tracking is required. The initial page and signaling use local HTTP. Keep links private because anyone on the network with a link could join first.
+| Host setting | Choices | When to use it |
+| --- | --- | --- |
+| Global mode | **Unrestricted** by default | Each guest chooses independently. New video guests start at **540p**. |
+| Global override | Controller only · 480p · 540p · 720p | Lock all guests to one setting. Controller only skips both video and audio. Returning to Unrestricted restores individual choices. |
+| Stream frame rate | 15 · 24 · **30** · 60 fps | One target for the whole room, controlled by the host. The default is 30 fps. |
 
-Video targets 540p at up to 60 fps or 720p at up to 30 fps. Fullscreen falls back to the available browser area. More video streams increase host and network load.
+For several remote viewers on a mobile uplink, try **480p at 24 fps**. Multiple remote video streams share a bitrate budget. Compression can soften detail. Guests watching the same TV can choose **Controller only** to save bandwidth. Hosting 11 guests does not guarantee 11 smooth video feeds.
+
+## How connections work
+
+- **Remote play.** [GitHub Pages](https://github.com/gydisme/NX2Vision-remote-play) serves a small launcher. PeerServer Cloud exchanges connection details. Google and Cloudflare STUN help discover direct paths, including local paths when available. The host supplies the controller page, which the launcher checks against approved hashes. Game video, audio, input and chat travel over direct WebRTC connections. There is no TURN relay.
+- **Wi-Fi only.** Some carriers, NATs and firewalls block direct play. On the same trusted network, choose **Switch to Wi-Fi only** and share the new link. Local invitations use HTTP for the page and setup. The host can also fall back to local setup if the signaling service is unavailable.
+- **Privacy.** Anyone with the link can join while the room has space. Keep the entire link private. Peers and connection services can learn network addresses. Everyone in the room sees nicknames and chat. The host shares game video and sound without capturing the camera, microphone or other windows.
 
 ## Build on your Mac
 
@@ -92,8 +108,8 @@ In Xcode, select your own signing team and paired headset. The generated bundle 
 ## What has been tested
 
 - Based on [NX2Apple 1.5.9](https://github.com/LNPANDY/NX2Apple/commit/8d13f1071af87a2a6fd60fc5b91427953b451b43). The local test setup used NX2Apple for Mac 1.5.5, Xcode 27.3 and a matching installed engine. The deployment target is visionOS 26. Other combinations may need changes.
-- Development builds were installed on an M2 Vision Pro, iPhone and iPad mini. Automated tests covered seven simulated guests, the guest limit, paired inputs on P8, controller reassignment, disconnects and WebKit video and audio transport.
-- Eight people playing together and independent motion in a real Joy-Con game still need hardware testing. No frame rate or latency is guaranteed.
+- Earlier builds ran on an M2 Vision Pro, iPhone and iPad mini. The latest iPhone build was installed and launched. Tests simulated 11 guest connections and covered standby swaps, stream settings, chat, and WebKit video, audio and controller input.
+- Full rooms on physical devices, eight people playing together and independent motion in a real Joy-Con game still need hardware testing. No frame rate or latency is guaranteed.
 
 Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
 
@@ -105,12 +121,20 @@ The native visionOS window, iPhone and iPad hosting, controller assignment and m
 
 ## 繁體中文
 
-**一台主機投上電視，AirDrop 邀朋友加入，拖曳手把就能分配玩家。**
+**一台 iPhone、iPad 或 Apple Vision Pro 開房，一條連結邀整群朋友。** 同一個客廳裡，iPhone 或 iPad 可以鏡像到電視，朋友收到 AirDrop 後用手機當手把。人在外面，也能透過訊息開連結，用瀏覽器看畫面、聽聲音、一起玩。外網需要雙方網路允許直連。
 
-從控制中心啟用螢幕鏡像。主機在齒輪選單替每台訪客選擇看手機串流或只當手把，一起看電視的人可以省下影音傳輸。
+我當初只有一台 Vision Pro，朋友坐在旁邊，即使給他手把也看不到畫面。現在他用 Safari 就能看到同一個遊戲視窗，還能隨時從旁觀換成上場。
 
-我只有一台 Vision Pro，想和身旁的朋友一起玩。即使多給他一支手把，他還是看不到遊戲畫面。於是我做了這個擴充，讓朋友用 iPhone 的 Safari 看畫面、聽聲音、一起操作。
+- **房間含主機最多 12 人，操作最多 8 席。** 遊戲本身仍有人數限制。主機可以只管房間，把 P1 讓給朋友。
+- **齒輪 → 手把與畫面。** 按鍵辨識來源，拖曳入座、換位或移回待命。[上圖](#controllers--displays)示範同一台 iPad 接兩支 Joy-Con，另一支訪客手機接兩支實體手把。
+- **主機調整手把時，訪客會看到提示。** 關閉面板後恢復操作。點對話鈕可看成員、傳送文字。主機打字時其他人可以繼續玩。
+- **預設每人自選，540p、30 fps。** 主機可以鎖定純手把、480p、540p 或 720p，另選全房 15、24、30 或 60 fps。多人走行動網路時可先試 480p、24 fps。
+- **請私下分享連結。** 停止分享可阻止新訪客，已加入的朋友會留在房間。外網無中繼，同一個可信任的 Wi-Fi 下可以改用區網連結。
 
-現在也可以[用 iPhone 或 iPad 開房](sources/PhoneRoom/README.md)。主機與最多七台訪客共用 P1 到 P8，可拖曳換位、拆分或配對 Joy-Con。看同一台電視時可選「純手把」。實際人數依遊戲而定。要一人雙持，左手拿 Joy-Con L、右手拿 Joy-Con R，兩支都直接連到主機，在面板配成同一席。左右獨立體感需要系統提供兩組感測器。八人同時遊玩與真機雙持體感還需要實測。
+[下載 0.4.0 原始碼](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) · [iPhone 和 iPad 建置指南](sources/PhoneRoom/README.md) · [Vision Pro 操作與建置指南](sources/VisionShell/README.md)
 
-這是 [@gydisme](https://github.com/gydisme) 出於興趣製作的非官方作品。只分享這次的原始碼快照，沒有持續維護計畫，不保證未來更新、修錯、版本相容性或個別技術支援。[建置與操作說明](sources/VisionShell/README.md)
+### 贊助 NX2Vision
+
+如果朋友拿出手機就能加入你那一局，歡迎[用 PayPal 請 @gydisme 喝杯咖啡](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ)。建議 NT$100，也可自訂金額，單次贊助即可。
+
+這是免費的 MIT 興趣作品，只提供原始碼，不含遊戲或安裝包。未來可能修正錯誤，沒有長期維護或個別支援承諾。歡迎 NX2Apple 團隊依授權整合。

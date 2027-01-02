@@ -1,5 +1,19 @@
 # Changelog
 
+## NX2Vision 0.4.0
+
+- Share one reusable link from iPhone, iPad or Apple Vision Pro. Guests can join through a direct WebRTC connection across networks or use a local Wi-Fi invitation.
+- Host up to 11 guests. Drag controllers into eight seats, swap spectators in between rounds and let the host sit out. The game determines its own player limit.
+- Add nicknames, occupancy, arrival and departure sounds, a member list and fading text chat. Guests can keep playing while the host types. They see a notice when the host adjusts controllers.
+- Set a global stream mode or let guests pick controller only, 480p, 540p or 720p. Set the whole room to 15, 24, 30 or 60 fps independently. The default is unrestricted at 540p and 30 fps.
+- Share a video bitrate budget across remote viewers. Add PC keyboard input with WASD and the arrow keys.
+
+<img src="media/nx2vision-0.4.0/paired.png" width="300" alt="Four seats and one spectator on the simulated iPad panel">
+
+The panel counts connections. One phone can provide two controllers, while a different guest watches from Standby.
+
+[Source kit, measurements and network limits](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) · [Compare both layouts](README.md#controllers--displays)
+
 ## NX2Vision 0.3.0
 
 - Split a Joy-Con pair in one step. Both halves go to Standby until you drag them to seats. Other players stay put.

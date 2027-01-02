@@ -1,11 +1,11 @@
 # Host on iPhone or iPad
 
-One host runs a local multiplayer game. Up to seven guest phones can join in Safari. All devices share eight player seats, subject to the game’s own limit. This is an experimental source snapshot by [@gydisme](https://github.com/gydisme), shared under the [MIT license](../../LICENSE) with no commitment to future updates or support.
+One host runs a local multiplayer game. Up to 11 guests can join the host from a browser, including spectators. All devices share eight player seats, subject to the game’s own limit. This is an experimental source snapshot by [@gydisme](https://github.com/gydisme), shared under the [MIT license](../../LICENSE) with no commitment to future updates or support.
 
 ## Play
 
-1. Connect everyone to the same private Wi-Fi. Keep the host app in the foreground. Open the game’s gear and choose **Invite via AirDrop**. Allow local network access.
-2. Send a separate invitation to each phone. Each link works once within five minutes. The guest opens it in Safari and taps the large mint-green button. The web page is in Traditional Chinese.
+1. Keep the game in the foreground. Open the gear and choose **Invite a friend**. Send the same private link by AirDrop or Messages. Anyone with the link can enter until the room fills or you choose **Stop sharing**. Existing connections stay active.
+2. Friends open the invitation in Safari, choose a nickname or keep the default and tap **Join game** (加入遊戲). The counter includes the host. A guest can reconnect or a new friend can join when someone leaves.
 3. Open **Controllers & Displays** on the host. Press a button to identify a device. Drag it to a seat, or tap a controller and then a seat. You can swap players or put a device on standby. While editing, input is suspended but the game clock may keep running.
 4. The first physical controller on a device normally takes over its touch seat. You can give touch its own seat manually. After a manual assignment, place new controllers on that device yourself. Close the panel before entering the game’s multiplayer menu.
 
@@ -13,10 +13,9 @@ One host runs a local multiplayer game. Up to seven guest phones can join in Saf
 
 - Each guest phone can supply touch input and up to four standard gamepads exposed by Safari. Press a button on each to wake it. The web page’s **⋯** menu provides layout, audio and fullscreen controls.
 - Drag one Joy-Con onto the other to pair them. Choose **Separate Joy-Con** for an app pair or **Split buttons and sticks** for a system pair. Both halves return to **Standby**. Drag each to any seat when ready. A single Joy-Con can switch between **Horizontal** and **Vertical**. See [buttons and motion](../../README.md#joy-con-and-motion).
-- Enable Screen Mirroring in Control Center. When the game uses an external display or three guests already have video, new guests default to **Controller only**. This stops video and audio for that phone. Each phone has its own setting.
-- Low latency targets 540p at up to 60 fps. High quality targets 720p at up to 30 fps. Actual performance varies. Fullscreen may be limited to the browser viewport.
-
-**Use a private network.** AirDrop shares a one-time URL. The page and initial signaling use local HTTP. Anyone with the link and network access could join first. The stream and controls use WebRTC. Only the game's picture and audio are shared.
+- Enable **Screen Mirroring** in Control Center for a shared TV. In the default **Unrestricted** mode, guests can independently choose **Controller only** (no video or audio), **480p**, **540p** (default) or **720p**. The host can enforce one mode for all guests and separately choose 15, 24, 30 (default) or 60 fps for the room.
+- A guest without an assigned controller can watch. The host can move their own controllers to Standby. The chat button opens the conversation and member list without blocking other players. On desktop browsers use WASD for direction and right, down, up and left arrows for A, B, X and Y.
+- **Remote play** uses an [HTTPS launcher](https://github.com/gydisme/NX2Vision-remote-play), PeerServer Cloud and STUN for direct WebRTC setup. Some networks block direct connections. There is no TURN relay. Choose **Switch to Wi-Fi only** and share the new link on the same trusted network for local HTTP setup. See [privacy and network details](../../README.md#how-connections-work).
 
 ## Build
 
