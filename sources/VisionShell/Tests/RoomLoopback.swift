@@ -54,12 +54,16 @@ import WebKit
           const side={...g,index:2,id:'Joy-Con (L) Gamepad',mapping:'',axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false}))};
           const unknown={...side,index:1,id:'Unmapped controller'};
           Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[g,unknown,side]});
+          if(pads().length!==1||pads()[0]!==g||!webkitGamepad(side))throw Error('idle controller claimed a slot');
+          side.buttons[1].pressed=true;
+          send(touch,true);
+          if(pads().length!==2)throw Error('second gamepad did not activate');
           const tap=()=>{
             if(hideTouch||!host){setTimeout(tap,200);return}
             log('touch test');
             const a=document.querySelector('[data-index="0"]');
             const check=(ok,tag)=>{if(!ok)throw Error(tag)};
-            check(pads().length===0&&webkitGamepad(side)&&$('gamepadStatus').textContent.includes('未提供可辨識'),'recognized controller mapping and wait for activity');
+            check(pads().length===0&&$('gamepadStatus').textContent.includes('未提供可辨識'),'ignore unknown mapping after disconnect');
             const tapEnd=new Event('touchend',{bubbles:true,cancelable:true});
             a.dispatchEvent(tapEnd);
             check(tapEnd.defaultPrevented,'prevent Safari zoom on repeated taps');
@@ -96,7 +100,12 @@ import WebKit
             log('touch sent '+touch[0]);
             setTimeout(()=>a.dispatchEvent(new PointerEvent('pointerup',{pointerId:9})),140);
           };setTimeout(()=>{try{tap()}catch(e){log("error "+e.message)}},2200);
-          setTimeout(()=>{log('before disconnect '+document.getElementById('status').textContent+' sent='+seq);g.connected=false},1700);
+          setTimeout(()=>{
+            log('before disconnect '+document.getElementById('status').textContent+' sent='+seq);
+            g.connected=false;
+            side.connected=false;
+            send(touch,true);
+          },1700);
           fetch('/join',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({key,sdp:pc.localDescription.sdp})}).then(r=>log('replay '+r.status));
         }
