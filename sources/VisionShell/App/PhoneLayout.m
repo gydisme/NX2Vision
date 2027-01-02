@@ -93,11 +93,32 @@ static NSDictionary *controls(DmPadGeo g, BOOL full) {
     if (!saved && split && _portrait < 0) saved = [defaults objectForKey:@"DmPadLayout"];
     int current = saved ? saved.intValue : (split && _portrait >= 0 ? _portrait : _landscape);
     DmPadOptions opts = _options[split ? 1 : 0];
-    NSDictionary *result = @{
+    int snapshot = self.hostLayout - 1;
+    int live = snapshot & 3;
+    BOOL custom = snapshot >= 0x80 && snapshot <= 0xff;
+    DmPadLayout arrangement;
+    BOOL useSnapshot = ((snapshot >= 0 && snapshot <= 6) || custom) && live <= 2;
+    if (useSnapshot) {
+        current = live;
+        BOOL hostSplit = (snapshot & 4) != 0;
+        opts = _options[hostSplit ? 1 : 0];
+        if (hostSplit != split) {
+            arrangement = _layout;
+            for (int mode = 0; mode < 2; ++mode) {
+                int from = (hostSplit ? DM_PAD_SET_2D_SPLIT : DM_PAD_SET_2D) + mode;
+                int to = (split ? DM_PAD_SET_2D_SPLIT : DM_PAD_SET_2D) + mode;
+                memcpy(arrangement.dx[to], _layout.dx[from], sizeof arrangement.dx[to]);
+                memcpy(arrangement.dy[to], _layout.dy[from], sizeof arrangement.dy[to]);
+            }
+            opts.layout = &arrangement;
+        }
+    }
+    NSMutableDictionary *result = [@{
         @"id":a[0], @"game":_game ?: @"unknown", @"mode":@(current), @"video":rect(screen.game),
         @"layouts":@[controls(dm_pad_geo(bounds, safe, screen, NO, opts), NO),
                      controls(dm_pad_geo(bounds, safe, screen, YES, opts), YES)]
-    };
+    } mutableCopy];
+    if (useSnapshot && custom && current != 2) result[@"controls"] = @((snapshot >> 3) & 15);
     return [NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingSortedKeys error:nil];
 }
 @end

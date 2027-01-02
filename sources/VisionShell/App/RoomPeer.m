@@ -87,6 +87,9 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     _preset = quality ? 2 : 1;
     [_source adaptOutputFormatToWidth:quality ? 1280 : 960 height:quality ? 720 : 540 fps:quality ? 30 : 60];
 }
+- (void)updateHostLayout:(int)layout {
+    _layout.hostLayout = layout;
+}
 - (void)sendControl:(NSData *)message {
     if (self.connected && _data.bufferedAmount < 3840)
         [_data sendData:[[LKRTCDataBuffer alloc] initWithData:message isBinary:NO]];

@@ -1,5 +1,14 @@
 # Changelog
 
+## NX2Vision 0.3.0
+
+- Split a Joy-Con pair in one step. Both halves go to Standby until you drag them to seats. Other players stay put.
+- Switch between horizontal and vertical grip for a single Joy-Con. The panel identifies system pairs and shows when the host provides no gyroscope.
+- Keep Safari touch controls available while waiting for a gamepad to send input. The guest page also handles rapid taps and follows the host’s touch layout.
+- On iPhone and iPad, detect external game displays automatically and wait for the gear menu to close before opening the controller panel.
+
+[Source preview and setup notes](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.3.0)
+
 ## NX2Vision 0.2.0
 
 Mirror an iPhone or iPad host to a TV, invite Safari guests via AirDrop, and drag controllers into up to eight seats in games that support them. A Vision Pro host streams the game picture to Safari. [Release notes](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)

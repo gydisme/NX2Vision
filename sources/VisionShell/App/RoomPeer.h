@@ -13,6 +13,7 @@ typedef id<MTLTexture> _Nullable (*RoomTarget)(id<MTLDevice>, RoomDone _Nullable
 - (void)answer:(NSString *)sdp reply:(void (^)(NSString * _Nullable))reply;
 - (void)sendControl:(NSData *)message;
 - (void)configureQuality:(BOOL)quality;
+- (void)updateHostLayout:(int)layout;
 - (void)sendAudio:(NSData *)packet;
 - (void)close;
 @end

@@ -26,6 +26,9 @@ final class Room {
   private(set) var names = [Int:String]()
   private(set) var flashes = [Int:String]()
   private(set) var motion = Set<Int>()
+  private(set) var railSources = Set<Int>()
+  private(set) var missingGyro = Set<Int>()
+  @ObservationIgnored private var sourceGenerations = [Int:UInt64]()
   @ObservationIgnored private var lastMotion = [Int:TimeInterval]()
   @ObservationIgnored private var epoch: Int32 = 0
   private(set) var unsupported = Set<Int>()
@@ -41,7 +44,7 @@ final class Room {
   var badge: String { connected ? "手把與畫面 · \(guests.count)" : "手把與 AirDrop" }
   var active = true { didSet { if active != oldValue { apply() } } }
   var editing = false { didSet { if editing != oldValue { apply() } } }
-  var mirror = false {
+  private(set) var mirror = false {
     didSet {
       if mirror != oldValue { for guest in guests { sync(guest, changed: true) } }
     }
@@ -52,13 +55,25 @@ final class Room {
     return GameSeat(10,map.packed,(!active || editing) ? 1 : 0,map.modes,map.rights,epoch)
   }
 
+  func setUpright(_ enabled: Bool, for id: Int) {
+    guard map.canChangeGrip(id), map.isUpright(id) != enabled else { return }
+    map.setUpright(enabled, for:id)
+    apply()
+  }
+
   func style(_ id:Int, _ style:PadStyle) {
     map.configure(id,as:style)
     apply()
   }
 
-  func pair(_ left:Int, _ right:Int) {
-    map.pair(left,right)
+  @discardableResult func pair(_ id:Int, with target:Int) -> Bool {
+    guard map.pair(id,with:target) else { return false }
+    apply()
+    return true
+  }
+
+  func separate(_ id:Int) {
+    guard map.separate(id) else { return }
     apply()
   }
 
@@ -105,19 +120,44 @@ final class Room {
     GameStream(watching.map(\.peer))
   }
 
-  private func identify(_ id: Int, _ bits: UInt64) {
+  private func identify(_ id: Int, _ bits: UInt64, railShoulders: Bool = false) {
     guard editing, bits != 0 else { return }
-    let keys = Key.allCases.filter { bits & $0.mask != 0 }.map(\.label)
+    let keys = Key.allCases.filter { bits & $0.mask != 0 }.map { key in
+      if railShoulders && key == .l { return "SL" }
+      if railShoulders && key == .r { return "SR" }
+      return key.label
+    }
     guard !keys.isEmpty else { return }
     flashes[id] = keys.joined(separator: " ")
     deadlines[id] = now + 1.35
   }
 
+  private func identifyMotion(_ id: Int, _ events: UInt32) {
+    guard editing, events & 1 != 0 else { return }
+    lastMotion[id] = now
+    if !motion.contains(id) { motion.insert(id) }
+    if events & 2 != 0 && flashes[id] == nil {
+      flashes[id] = "↻"
+      deadlines[id] = now + 0.6
+    }
+  }
+
   private func scan() {
     var local = [Int:String]()
     var detected = [Int:PadStyle]()
+    var generations = [Int:UInt64]()
+    var rails = Set<Int>()
+    var noGyro = Set<Int>()
+    var replaced = Set<Int>()
+    var reconnected = false
+    #if !os(visionOS)
+    mirror = GameSeat(40,0,0,0,0,0) == 1
+    #endif
     #if os(iOS)
     local[0] = roomText("Touch", vision: "觸控")
+    identifyMotion(0, UInt32(bitPattern: GameSeat(29,0,0,0,0,0)))
+    let layout = GameSeat(39,0,0,0,0,0)
+    for guest in guests { guest.peer.updateHostLayout(layout) }
     #endif
     for slot in 0..<8 {
       var keys: UInt64 = 0
@@ -126,24 +166,45 @@ final class Room {
         local[id] = name
         if keys & (1 << 34) != 0 { detected[id] = .left }
         if keys & (1 << 35) != 0 { detected[id] = .right }
-        if editing && keys & (1 << 32) != 0 {
-          lastMotion[id] = now
-          if !motion.contains(id) { motion.insert(id) }
-          if keys & (1 << 33) != 0 && flashes[id] == nil {
-            flashes[id] = "↻"
-            deadlines[id] = now + 0.6
+        if keys & (1 << 36) != 0 { detected[id] = .dual }
+        if detected[id] != nil && keys & (1 << 37) != 0 && keys & (1 << 38) == 0 {
+          noGyro.insert(id)
+        }
+        if keys & (1 << 39) != 0 { rails.insert(id) }
+        let generation = keys >> 40
+        generations[id] = generation
+        let differentProfile = names[id] != name || map.detected[id] != detected[id]
+        if let previous = sourceGenerations[id], previous != generation || differentProfile {
+          reconnected = true
+          if differentProfile { replaced.insert(id) }
+          for source in Set([id, map.identifiedHalf(id,right:true)]) {
+            flashes[source] = nil
+            deadlines[source] = nil
+            motion.remove(source)
+            lastMotion[source] = nil
           }
         }
-        identify(id,keys)
+        if map.isVirtualHalf(id) && !replaced.contains(id) {
+          let left = Key.left.mask | Key.up.mask | Key.right.mask | Key.down.mask |
+                     Key.l.mask | Key.zl.mask | Key.ls.mask | Key.minus.mask
+          identify(id,keys & left)
+          identify(map.identifiedHalf(id,right:true),keys & 0xffff & ~left)
+        } else {
+          identifyMotion(id, UInt32((keys >> 32) & 3))
+          identify(id,keys & 0xffff,railShoulders:keys & (1 << 39) != 0)
+        }
       }
     }
     for (id, time) in lastMotion where now-time > 0.65 || local[id] == nil {
       motion.remove(id)
       lastMotion[id] = nil
     }
-    if names != local {
+    sourceGenerations = generations
+    if railSources != rails { railSources = rails }
+    if missingGyro != noGyro { missingGyro = noGyro }
+    if names != local || reconnected {
       names = local
-      map.update(0, inputs: local.keys.sorted(), detected:detected)
+      map.update(0, inputs: local.keys.sorted(), detected:detected, replaced:replaced)
       apply()
     }
   }
@@ -166,7 +227,8 @@ final class Room {
     guest.lastSync = now
     let slots = (0...4).map { (map.index(guest.id*10+$0) ?? -1) + 1 }
     let message: [String:Any] = ["room": guest.revision, "device": guest.id,
-      "slots": slots, "stream": guest.mode, "tv": mirror, "paused": editing || !active]
+      "slots": slots, "stream": guest.mode, "tv": mirror, "paused": editing || !active,
+      "touchStyle": map.style(guest.id*10).rawValue]
     if let data = try? JSONSerialization.data(withJSONObject: message) {
       guest.peer.sendControl(data)
     }
@@ -228,6 +290,9 @@ final class Room {
     invite = nil
     status = roomText("Connecting…", vision: "連線中…")
     let guest = Guest(id: id, mode: (mirror || guests.filter { $0.mode != 2 }.count >= 3) ? 2 : 0, time: now)
+    #if os(iOS)
+    guest.peer.updateHostLayout(GameSeat(39,0,0,0,0,0))
+    #endif
     guests.append(guest)
     guest.peer.onInput = { [weak self, weak guest] bytes in
       let time = ProcessInfo.processInfo.systemUptime
@@ -325,6 +390,10 @@ final class Room {
     names.removeAll()
     flashes.removeAll()
     motion.removeAll()
+    missingGyro.removeAll()
+    railSources.removeAll()
+    mirror = false
+    sourceGenerations.removeAll()
     lastMotion.removeAll()
     deadlines.removeAll()
     unsupported.removeAll()

@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include <assert.h>
 #include "dm_input.h"
+#include "pad_slots.h"
 #include <stdint.h>
 #include <stdatomic.h>
 #include <pthread.h>
@@ -23,7 +24,7 @@
 
 static MockWindow *g_view;
 static int g_merge, joined, supported, held, mask;
-static struct { void *owner[8]; char last[8][64]; } g_slots;
+static pad_slots g_slots;
 #include "../Host/RoomRouting.inc"
 #define remoteButtons roomRemote[0][1]
 static void publish(void) {}
@@ -40,7 +41,6 @@ static int cp_poll(void) {
     return cp_step(&prompt,2,1,a,b,0,0) != CP_IDLE;
 }
 
-static int pad_slot_mask(void *slots) {return (g_slots.owner[0] ? 1 : 0) | (g_slots.owner[1] ? 2 : 0);}
 void dm_pad_players(uint32_t value) {mask=value;}
 static uint64_t primary, extra[8];
 void dm_pad_set_player(int slot, uint64_t buttons, int a, int b, int c, int d) {
@@ -55,7 +55,7 @@ static int recentered = -1;
 void dm_room_clear(void) {primary=held=0; memset(extra,0,sizeof extra);memset(sides,0,sizeof sides);}
 void dm_joy_attach(int p, uint32_t value) { style[p] = value; }
 void dm_joy_set(int p,int right,uint64_t b,int32_t x,int32_t y) { sides[p][right]=b; }
-void dm_room_half(int p,int right,uint64_t b,int32_t x,int32_t y,int32_t u,int32_t v) { sides[p][right]=b; }
+void dm_room_half(int p,int right,int upright,uint64_t b,int32_t x,int32_t y,int32_t u,int32_t v) { sides[p][right]=b; }
 void dm_motion_set(int p,const float *a,const float *r) { gyro[p][0] = r[0]; }
 void dm_motion_set_switch(int p,const float *a,const float *r) { gyro[p][0] = r[0]; }
 void dm_room_imu(int p,int right,const float *a,const float *r,int phone) { gyro[p][right==1] = r[0]; }
@@ -159,6 +159,33 @@ int main(void) {
         roomPadMotion(0,a,r);
         assert(!gyro[1][1] && !gyro[7][1]);
         puts("PASS: 8 occupied, P8 dual source and independent motion, recenter, pause, standby rejection and remote halves");
+        assert(dm_vision_player(10,0x0000000000000102ull,0,2<<2,0,0));
+        roomSensor(1,a,r);
+        assert(gyro[1][1]==-2 && style[1]==2);
+        assert(dm_vision_player(29,0,0,0,0,0)==3 && !dm_vision_player(29,0,0,0,0,0));
+        assert(dm_vision_player(22,0,0,0,0,0) && !gyro[1][1]);
+        assert(dm_vision_player(10,0x0000000000000102ull,1,2<<2,0,0));
+        roomSensor(1,a,r);
+        assert(!gyro[1][1] && dm_vision_player(29,0,0,0,0,0)==3);
+        puts("PASS: iPhone touch gyro follows its Joy-Con R seat, can recenter, and detects motion while paused");
+        assert(dm_vision_player(10,0x0202,0,1|(2<<2)|(3<<16),0xee,0));
+        roomPhysical(0,DM_BTN_LEFT|DM_BTN_ZL|DM_BTN_A|DM_BTN_ZR,450,650,-320,-560);
+        assert(sides[0][0]==(DM_BTN_LEFT|DM_BTN_ZL) && sides[1][1]==(DM_BTN_A|DM_BTN_ZR));
+        assert(!sides[0][1] && !sides[1][0]);
+        roomPadMotion(0,a,r);
+        assert(!gyro[0][0] && !gyro[0][1] && !gyro[1][0] && !gyro[1][1]);
+        assert(dm_vision_player(10,2,0,3,0,0));
+        roomPadMotion(0,a,r);
+        assert(gyro[0][0]==-2 && !gyro[0][1]);
+        uint64_t oldSource = 0, newSource = 0;
+        assert(dm_room_source(0,&oldSource));
+        roomHeld[0] = roomEdges[0] = DM_BTN_A;
+        roomMotionEvents[0] = 3;
+        assert(pad_slot_free(&g_slots,&other) == 0);
+        assert(roomClaimLowest(&g_slots,&other,"Joy-Con R") == 0);
+        assert(dm_room_source(0,&newSource) && (newSource >> 40) != (oldSource >> 40));
+        assert(!(newSource & 0x3ffffffffull) && !roomHeld[0]);
+        puts("PASS: combined input separates into two seats, no duplicate gyro, source generation advances on reconnect");
         int16_t in[1920], out[480];
         for(int i=0;i<1920;i++) in[i]=(int16_t)i;
         assert(!dm_vision_pcm(out));

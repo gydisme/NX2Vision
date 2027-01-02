@@ -2,17 +2,19 @@ void dm_room_managed(int);
 int dm_room_reported(int);
 void dm_room_clear(void);
 
-// Bits 32/33 carry live motion and swing edges, 34/35 identify individual
-// Joy-Con profiles. Identification works while game input is suspended.
+// Bits 32/33 are motion edges, 34...36 distinguish Joy-Con profiles,
+// 37/38 report Apple sensor capability, 39 identifies the standard sideways
+// shoulder aliases, and 40...63 identify the occupant.
 __attribute__((used, visibility("default")))
 const char *dm_room_source(int slot, uint64_t *buttons) {
     if (!g_view || g_merge || slot < 0 || slot >= DM_PLAYERS) return NULL;
+    // ROOM_DISCOVERY
     if (!g_slots.owner[slot]) {
-        roomHeld[slot] = roomEdges[slot] = 0;
-        roomMotionEvents[slot] = 0;
+        roomResetSource(slot);
         return NULL;
     }
     *buttons = roomEdges[slot] | ((uint64_t)atomic_exchange(&roomMotionEvents[slot],0) << 32);
+    *buttons |= (uint64_t)(roomSourceGeneration[slot] & 0xffffff) << 40;
     roomEdges[slot] = 0;
     // ROOM_CATEGORY
     return g_slots.last[slot];
@@ -24,6 +26,8 @@ static uint32_t roomEpoch;
 __attribute__((used, visibility("default")))
 int dm_vision_player(int op, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     if (!g_view || g_merge) return 0;
+    // ROOM_LAYOUT
+    if (op == 29) return atomic_exchange(&roomTouchMotionEvents, 0);
     if (op >= 21 && op <= 28) {
         pthread_mutex_lock(&roomSensorLock);
         dm_room_reset_imu(op-21);

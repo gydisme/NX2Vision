@@ -12,8 +12,8 @@ One host runs a local multiplayer game. Up to seven guest phones can join in Saf
 ## Controllers and displays
 
 - Each guest phone can supply touch input and up to four standard gamepads exposed by Safari. Press a button on each to wake it. The web page’s **⋯** menu provides layout, audio and fullscreen controls.
-- In a controller’s mode menu, select Pro or a single Joy-Con side. For two independent controllers, open the left one’s menu and select **Pair with right Joy-Con**. Select **Separate Joy-Con** to split them. Use L + R for a combined device. See [motion limitations](../../README.md#joy-con-and-motion).
-- For a shared TV, enable Screen Mirroring in Control Center. The host’s TV setting defaults new guests to **Controller only**, which stops video and audio for that phone. Once three guests are watching, additional guests also start in this mode. Choose a different mode for each guest as needed. Every controller on a phone shares its display mode.
+- Drag one Joy-Con onto the other to pair them. Choose **Separate Joy-Con** for an app pair or **Split buttons and sticks** for a system pair. Both halves return to **Standby**. Drag each to any seat when ready. A single Joy-Con can switch between **Horizontal** and **Vertical**. See [buttons and motion](../../README.md#joy-con-and-motion).
+- Enable Screen Mirroring in Control Center. When the game uses an external display or three guests already have video, new guests default to **Controller only**. This stops video and audio for that phone. Each phone has its own setting.
 - Low latency targets 540p at up to 60 fps. High quality targets 720p at up to 30 fps. Actual performance varies. Fullscreen may be limited to the browser viewport.
 
 **Use a private network.** AirDrop shares a one-time URL. The page and initial signaling use local HTTP. Anyone with the link and network access could join first. The stream and controls use WebRTC. Only the game's picture and audio are shared.

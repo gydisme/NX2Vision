@@ -20,6 +20,9 @@ private func menuText(_ english: String) -> String {
   private var pendingShare: Task<Void, Never>?
   private var lastURL: URL?
   private weak var manager: UIViewController?
+  private var gearMenuVisible = false
+  private var managerRequested = false
+  private var gearObservers: [NSObjectProtocol] = []
   private var joined = false
   private var search: Task<Void, Never>?
 
@@ -65,18 +68,65 @@ private func menuText(_ english: String) -> String {
       done([self.section()])
     }
     button.menu = menu.replacingChildren([first] + menu.children)
+    let center = NotificationCenter.default
+    gearObservers = [
+      center.addObserver(forName: Notification.Name("DMGearMenuWillDisplay"), object: button,
+                         queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.managerRequested = false
+          self?.gearMenuVisible = true
+        }
+      },
+      center.addObserver(forName: Notification.Name("DMGearMenuDidDismiss"), object: button,
+                         queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.gearMenuVisible = false
+          self?.presentRequestedManager()
+        }
+      },
+      center.addObserver(forName: UIScene.didActivateNotification, object: nil,
+                         queue: .main) { [weak self] notice in
+        MainActor.assumeIsolated {
+          guard let self, let scene = notice.object as? UIWindowScene,
+                scene === self.gear?.window?.windowScene else { return }
+          self.presentRequestedManager()
+        }
+      }
+    ]
     observe()
   }
 
   private func showManager() {
-    guard let root = gear?.window?.rootViewController, root.presentedViewController == nil else { return }
+    managerRequested = true
+    presentRequestedManager()
+  }
+
+  private func presentRequestedManager() {
+    guard managerRequested, !gearMenuVisible, room.active,
+          let window = gear?.window,
+          window.windowScene.map({ $0.activationState == .foregroundActive }) ?? true,
+          let root = window.rootViewController else { return }
+    if let presented = root.presentedViewController {
+      if presented === manager, presented.isBeingDismissed,
+         presented.transitionCoordinator?.animate(alongsideTransition: nil, completion: { [weak self] _ in
+           self?.presentRequestedManager()
+         }) == true { return }
+      managerRequested = false
+      return
+    }
+    managerRequested = false
     let view = RoomPanel(resume: { [weak self] in self?.manager?.dismiss(animated:true) },
                          share: { [weak self] url in self?.share(url) }, room:room)
     let panel = UIHostingController(rootView:view)
     panel.modalPresentationStyle = .formSheet
     panel.preferredContentSize = CGSize(width:610,height:660)
     manager = panel
-    root.present(panel,animated:true)
+    root.present(panel,animated:true) { [weak panel] in
+      guard let panel, let view = panel.viewIfLoaded else { return }
+      NSLog("PhoneRoom: controller panel attached=%d scene=%ld bounds=%@",
+            view.window != nil ? 1 : 0, view.window?.windowScene?.activationState.rawValue ?? -1,
+            NSCoder.string(for: view.frame))
+    }
   }
 
   private func section() -> UIMenu {
@@ -188,12 +238,16 @@ private func menuText(_ english: String) -> String {
     }
   }
 
-  @objc static func active(_ enabled: Bool) { current?.room.active = enabled }
+  @objc static func active(_ enabled: Bool) {
+    current?.room.active = enabled
+    if enabled { current?.presentRequestedManager() }
+  }
   @objc static func background() { current?.room.cancelInvite() }
   @objc static func stop() {
     guard let host = current else { return }
     current = nil
     host.search?.cancel()
+    for observer in host.gearObservers { NotificationCenter.default.removeObserver(observer) }
     host.room.close()
     host.dismissShare()
     host.gear?.menu = host.original

@@ -41,7 +41,8 @@ static int vision_unavailable(void) {
     return panel && panel.viewIfLoaded.window && !panel.isBeingDismissed;
 }
 """
-    pad.write_text(room_hooks(engine, s, dock=tid == "0100D9F01D474000"))
+    pad.write_text(room_hooks(engine, s, dock=tid == "0100D9F01D474000",
+                              sports_joydual=tid == "0100D2F00D5C0000"))
     s = (engine / "dm/host/hle_audio.c").read_text()
     s = insert(s, "static OSStatus au_render(", host("RoomAudio"))
     s = insert(

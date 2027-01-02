@@ -51,12 +51,21 @@ import WebKit
             if(e.data.byteLength===960){log('PCM 960');channel.removeEventListener('message',check)}
           });
           const g={index:0, mapping:'standard', connected:true, buttons:[{pressed:true}], axes:[.5,-.75,0,0]};
-          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[g,{...g,index:2,buttons:[{}, {pressed:true}]}]});
+          const side={...g,index:2,id:'Joy-Con (L) Gamepad',mapping:'',axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false}))};
+          const unknown={...side,index:1,id:'Unmapped controller'};
+          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[g,unknown,side]});
           const tap=()=>{
             if(hideTouch||!host){setTimeout(tap,200);return}
             log('touch test');
             const a=document.querySelector('[data-index="0"]');
             const check=(ok,tag)=>{if(!ok)throw Error(tag)};
+            check(pads().length===0&&webkitGamepad(side)&&$('gamepadStatus').textContent.includes('未提供可辨識'),'recognized controller mapping and wait for activity');
+            const tapEnd=new Event('touchend',{bubbles:true,cancelable:true});
+            a.dispatchEvent(tapEnd);
+            check(tapEnd.defaultPrevented,'prevent Safari zoom on repeated taps');
+            const menuTap=new Event('touchend',{bubbles:true,cancelable:true});
+            $('menu').dispatchEvent(menuTap);
+            check(!menuTap.defaultPrevented,'keep settings taps working');
             const upright=innerHeight>innerWidth;
             check(!pad.hidden&&$('dpad').hidden!==upright&&host.game.length===16,'host layout');
             check(storageKey.endsWith(upright?'.portrait':'.landscape'),'orientation');

@@ -134,73 +134,145 @@ struct SeatMap {
   private(set) var seats = [Int?](repeating: nil, count: capacity)
   private(set) var sources = Set<Int>()
   private(set) var partners = [Int:Int]()
-  private var styles = [Int:PadStyle]()
+  private(set) var detected = [Int:PadStyle]()
+  private var touchStyles = [Int:PadStyle]()
+  private var uprightOverrides = [Int:Bool]()
+  private var splitComposites = Set<Int>()
   private var manual = Set<Int>()
 
+  // Logical right halves of system-combined Joy-Cons have their own IDs.
+  private static let virtualOffset = 100
+  static func device(_ id: Int) -> Int { id >= virtualOffset ? 0 : id / 10 }
+  static func isTouch(_ id: Int) -> Bool { id < virtualOffset && id % 10 == 0 }
+  private func physical(_ id: Int) -> Int { id >= Self.virtualOffset ? id - Self.virtualOffset : id }
+  func isVirtualHalf(_ id: Int) -> Bool { splitComposites.contains(physical(id)) }
+  func identifiedHalf(_ id: Int, right: Bool) -> Int {
+    splitComposites.contains(id) && right ? id + Self.virtualOffset : id
+  }
+  func isSystemPair(_ id: Int) -> Bool { detected[id] == .dual && !isVirtualHalf(id) }
   func primary(_ id: Int) -> Int { partners.first(where: { $0.value == id })?.key ?? id }
   func index(_ id: Int) -> Int? { seats.firstIndex(of: primary(id)) }
-  func style(_ id: Int) -> PadStyle { styles[primary(id)] ?? .pro }
+  func style(_ id: Int) -> PadStyle {
+    if isVirtualHalf(id) { return id == physical(id) ? .left : .right }
+    let first = primary(id)
+    if partners[first] != nil { return .dual }
+    return detected[first] ?? touchStyles[first] ?? .pro
+  }
+
+  func canChangeGrip(_ id: Int) -> Bool {
+    sources.contains(id) && (style(id) == .left || style(id) == .right)
+  }
+
+  func isUpright(_ id: Int) -> Bool {
+    // Split halves of an extended controller already have native axes.
+    uprightOverrides[id] ?? isVirtualHalf(id)
+  }
+
+  mutating func setUpright(_ enabled: Bool, for id: Int) {
+    guard canChangeGrip(id) else { return }
+    uprightOverrides[id] = enabled
+  }
 
   mutating func move(_ id: Int, to index: Int?) {
     guard sources.contains(id), index.map(seats.indices.contains) ?? true else { return }
     let first = primary(id)
-    manual.insert(first / 10)
+    manual.insert(Self.device(first))
     let old = seats.firstIndex(of: first)
     if let old { seats[old] = index.flatMap { seats[$0] } }
     if let index {
-      if let displaced = seats[index] { manual.insert(displaced/10) }
+      if let displaced = seats[index] { manual.insert(Self.device(displaced)) }
       seats[index] = first
     }
   }
 
   mutating func configure(_ id: Int, as style: PadStyle) {
-    guard sources.contains(id) else { return }
+    guard sources.contains(id), Self.isTouch(id) else { return }
+    manual.insert(Self.device(id))
+    touchStyles[id] = style
+  }
+
+  func canPair(_ id: Int, with target: Int) -> Bool {
+    guard id != target, sources.contains(id), sources.contains(target),
+          Self.device(id) == 0, Self.device(target) == 0,
+          primary(id) == id, primary(target) == target,
+          partners[id] == nil, partners[target] == nil else { return false }
+    if isVirtualHalf(id) || isVirtualHalf(target) { return physical(id) == physical(target) }
+    return (detected[id] == .left && detected[target] == .right)
+        || (detected[id] == .right && detected[target] == .left)
+  }
+
+  @discardableResult mutating func pair(_ id: Int, with target: Int) -> Bool {
+    guard canPair(id, with:target) else { return false }
+    let seat = index(target) ?? index(id) ?? seats.firstIndex(of:nil)
+    if let index = index(id) { seats[index] = nil }
+    if let index = index(target) { seats[index] = nil }
+    manual.insert(0)
+    let left = style(id) == .left ? id : target
+    let right = left == id ? target : id
+    if isVirtualHalf(left) {
+      splitComposites.remove(left)
+      sources.remove(right)
+      uprightOverrides[left] = nil
+      uprightOverrides[right] = nil
+    } else {
+      partners[left] = right
+    }
+    if let seat { seats[seat] = left }
+    return true
+  }
+
+  @discardableResult mutating func separate(_ id: Int) -> Bool {
     let first = primary(id)
-    manual.insert(first/10)
-    if let right = partners.removeValue(forKey:first) {
-      styles[first] = .left
-      styles[right] = .right
-      if let free = seats.firstIndex(of:nil) { seats[free] = right }
+    guard sources.contains(first), isSystemPair(first) || partners[first] != nil else { return false }
+    // Clear the shared seat before unlinking so neither half inherits it.
+    move(first, to:nil)
+    if isSystemPair(first) {
+      splitComposites.insert(first)
+      sources.insert(first + Self.virtualOffset)
+    } else {
+      partners[first] = nil
     }
-    styles[id] = style
+    return true
   }
 
-  mutating func pair(_ left: Int, _ right: Int) {
-    guard left != right, sources.contains(left), sources.contains(right),
-          primary(left) == left, primary(right) == right,
-          partners[left] == nil, partners[right] == nil else { return }
-    manual.formUnion([left/10,right/10])
-    if let from = seats.firstIndex(of:right) {
-      seats[from] = seats.contains(left) ? nil : left
-    } else if !seats.contains(left), let free = seats.firstIndex(of:nil) {
-      seats[free] = left
-    }
-    styles[left] = .dual
-    partners[left] = right
-  }
-
-  mutating func update(_ device: Int, inputs: [Int], detected: [Int:PadStyle] = [:]) {
+  mutating func update(_ device: Int, inputs: [Int], detected: [Int:PadStyle] = [:],
+                       replaced: Set<Int> = []) {
     let touch = device * 10
-    let old = sources.filter { $0/10 == device }
+    let old = sources.filter { $0 < Self.virtualOffset && Self.device($0) == device }
     let current = Set(inputs)
-    guard old != current else { return }
-    let gone = old.subtracting(current)
-    let added = current.subtracting(old)
-    for id in added { styles[id] = detected[id] }
+    let changed = old.intersection(current).filter { replaced.contains($0) || self.detected[$0] != detected[$0] }
+    guard old != current || !changed.isEmpty else { return }
+    var gone = old.subtracting(current).union(changed)
+    for id in splitComposites.intersection(gone) {
+      splitComposites.remove(id)
+      gone.insert(id + Self.virtualOffset)
+    }
     for (left,right) in partners where gone.contains(left) || gone.contains(right) {
       partners[left] = nil
       if gone.contains(left) && !gone.contains(right) {
         if let position = seats.firstIndex(of:left) { seats[position] = right }
-        styles[right] = .right
-      } else if !gone.contains(left) { styles[left] = .left }
+      }
     }
-    for id in gone { styles[id] = nil }
+    for id in gone {
+      uprightOverrides[id] = nil
+      self.detected[id] = nil
+      touchStyles[id] = nil
+    }
+    for id in current { self.detected[id] = detected[id] }
     let lost = seats.indices.filter { seats[$0].map(gone.contains) ?? false }
-    sources.subtract(old)
+    sources.subtract(gone)
     sources.formUnion(current)
     for i in lost { seats[i] = nil }
     if current.isEmpty { manual.remove(device); return }
-    if manual.contains(device) { return }
+    if manual.contains(device) {
+      // Return the vacated seat to the visitor's touch controls when their
+      // last seated controller drops out. Preserve every other assignment.
+      if device > 0, let seat = lost.first, current.contains(touch),
+         !current.contains(where: { index($0) != nil }) {
+        seats[seat] = touch
+      }
+      return
+    }
     // Keep the original seat when the first gamepad takes over touch.
     let hardware = inputs.filter { $0 != touch }
     var preferred = lost
@@ -218,19 +290,23 @@ struct SeatMap {
   var packed: UInt64 {
     seats.enumerated().reduce(0) { result, row in
       guard let id = row.element else { return result }
-      return result | (UInt64(id < 10 ? id+1 : 255) << (row.offset*8))
+      return result | (UInt64(Self.device(id) == 0 ? physical(id)+1 : 255) << (row.offset*8))
     }
   }
   var modes: Int32 {
     seats.enumerated().reduce(0) { bits, row in
       guard let id = row.element else { return bits }
-      return bits | (Int32(style(id).rawValue) << (row.offset*2))
+      // The low 16 bits retain the original two-bit controller styles.
+      // Bits 16...23 request an upright grip, one bit per seat.
+      let grip: Int32 = canChangeGrip(id) && isUpright(id) ? 1 << (16 + row.offset) : 0
+      return bits | grip | (Int32(style(id).rawValue) << (row.offset*2))
     }
   }
   var rights: Int32 {
     seats.enumerated().reduce(0) { bits, row in
-      guard let id = row.element, let right = partners[id] else { return bits }
-      return bits | (Int32(right < 10 ? right+1 : 15) << (row.offset*4))
+      guard let id = row.element else { return bits }
+      let right = isVirtualHalf(id) ? 14 : partners[id].map { $0+1 } ?? 0
+      return bits | (Int32(right) << (row.offset*4))
     }
   }
 }

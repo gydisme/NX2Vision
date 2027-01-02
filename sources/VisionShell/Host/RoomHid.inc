@@ -23,9 +23,8 @@ void dm_room_reset_imu(int p) {
     }
     atomic_store(&g_joy_reported[p],0);
 }
-void dm_room_half(int p, int right, uint64_t b, int32_t x, int32_t y, int32_t u, int32_t v) {
+void dm_room_half(int p, int right, int upright, uint64_t b, int32_t x, int32_t y, int32_t u, int32_t v) {
     int32_t axes[] = {x,y,u,v};
-    uint64_t keys = room_fold(right ? STYLE_JOYRIGHT : STYLE_JOYLEFT, b, axes, 1);
-    if (b & (DM_BTN_ZL | DM_BTN_ZR)) keys |= right ? DM_BTN_R : DM_BTN_L;
+    uint64_t keys = room_fold(right ? STYLE_JOYRIGHT : STYLE_JOYLEFT, b, axes, !upright);
     dm_joy_set(p,right,keys,axes[2*right],axes[2*right+1]);
 }

@@ -106,6 +106,17 @@ def shell(source):
         "g_app_resigned = 0; if (g_boot_ok)",
         "[PhoneRoomHost active:YES]; g_app_resigned = 0; if (g_boot_ok)",
     )
+    s = replace_one(
+        s, "static int is_physical_pad(GCController *c) {",
+        (V / "Host/RoomControllerProfile.inc").read_text() + "static int is_physical_pad(GCController *c) {",
+    )
+    s = replace_one(
+        s, "return c && (c.extendedGamepad != nil || c.microGamepad != nil);",
+        """if (c.extendedGamepad || c.microGamepad) return YES;
+    NSString *category = roomCategory(c);
+    return ([category isEqualToString:@"Nintendo Switch Joy-Con (L)"] ||
+            [category isEqualToString:@"Nintendo Switch Joy-Con (R)"]) && roomHasControls(c.input);""",
+    )
     return s
 
 

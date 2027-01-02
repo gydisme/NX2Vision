@@ -1,5 +1,14 @@
 # 更新日志
 
+## NX2Vision 0.3.0
+
+- 一键拆分 Joy-Con。左右两支都回到待命区，再拖到各自的座位。其他玩家的位置不变。
+- 单支 Joy-Con 可切换横握和直握。面板会标出系统合并的手柄，并提示系统是否提供陀螺仪数据。
+- Safari 等待实体手柄输入时仍可使用触控。访客页面支持快速连点，并跟随主机触控布局。
+- iPhone 和 iPad 会自动检测外接游戏画面，并在齿轮菜单关闭后打开手柄面板。
+
+[源码预览与使用说明](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.3.0)
+
 ## NX2Vision 0.2.0
 
 iPhone 或 iPad 主机可镜像到电视。Vision Pro 主机通过 Safari 串流游戏画面。通过 AirDrop 邀请玩家，拖动手柄分配座位，游戏支持时最多八人。[发布说明](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.2.0)

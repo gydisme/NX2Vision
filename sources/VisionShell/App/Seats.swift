@@ -6,6 +6,7 @@ struct RoomPanel: View {
   @Bindable var room: Room
   @State private var selected: Int?
   @State private var target: Int?
+  @State private var pairTarget: Int?
   private let colors: [Color] = [.blue, .orange, .teal, .purple, .pink, .indigo, .green, .brown]
   private var standby: String { roomText("Standby", vision: "待命") }
   private func device(_ id: Int) -> String {
@@ -19,8 +20,10 @@ struct RoomPanel: View {
     return "Safari " + ["","A","B","C","D","E","F","G"][id]
   }
   private func name(_ id: Int) -> String {
+    if room.map.isVirtualHalf(id) { return room.map.style(id).label }
+    if let physical = room.map.detected[id] { return "\(physical.label) · \(id)" }
     if let local = room.names[id] { return id == 0 ? local : "\(local) · \(id)" }
-    return id % 10 == 0 ? roomText("Touch", vision: "觸控") :
+    return SeatMap.isTouch(id) ? roomText("Touch", vision: "觸控") :
       roomText("Gamepad", vision: "手把") + " \(id % 10)"
   }
   private func assign(_ id: Int, _ index: Int?) {
@@ -30,10 +33,21 @@ struct RoomPanel: View {
     }
   }
   private func drop(_ values: [String], at index: Int?) -> Bool {
-    guard let value = values.first, value.hasPrefix("pad/"),
-          let id = Int(value.dropFirst(4)), room.map.sources.contains(id) else { return false }
+    guard let id = draggedPad(values) else { return false }
     assign(id,index)
     return true
+  }
+  private func draggedPad(_ values: [String]) -> Int? {
+    guard let value = values.first, value.hasPrefix("pad/"),
+          let id = Int(value.dropFirst(4)), room.map.sources.contains(id) else { return nil }
+    return id
+  }
+  @discardableResult private func pair(_ id: Int, with other: Int) -> Bool {
+    withAnimation(.easeInOut(duration: 0.16)) {
+      let paired = room.pair(id,with:other)
+      if paired { selected = nil; pairTarget = nil }
+      return paired
+    }
   }
   private func seat(_ index: Int) -> some View {
     let id = room.map.seats[index]
@@ -46,7 +60,7 @@ struct RoomPanel: View {
     } label: {
       VStack(spacing: 3) {
         Text("P\(index+1)").font(.headline.bold()).foregroundStyle(color)
-        Text(id.map { device($0/10) } ?? "＋").font(.caption.bold())
+        Text(id.map { device(SeatMap.device($0)) } ?? "＋").font(.caption.bold())
         Text(key ?? (partner == nil ? id.map(name) ?? "—" : "Joy-Con L + R")).font(.caption2)
       }.lineLimit(1).minimumScaleFactor(0.65).padding(.vertical,9)
         .frame(maxWidth: .infinity)
@@ -63,11 +77,12 @@ struct RoomPanel: View {
     let index = room.map.index(id)
     let key = room.flashes[id]
     let color: Color = index.map { colors[$0] } ?? .secondary
+    let acceptsPair = room.map.sources.contains { room.map.canPair($0,with:id) }
     return Button {
       selected = selected == id ? nil : id
     } label: {
       HStack(spacing: 10) {
-        Image(systemName: id % 10 == 0 ? "hand.tap" : "gamecontroller.fill").frame(width: 26)
+        Image(systemName: SeatMap.isTouch(id) ? "hand.tap" : "gamecontroller.fill").frame(width: 26)
         Text(name(id)).lineLimit(1).minimumScaleFactor(0.75)
         Spacer()
         if let key { Text(key).font(.headline.bold()).foregroundStyle(.green) }
@@ -75,58 +90,108 @@ struct RoomPanel: View {
         Image(systemName:"line.3.horizontal").foregroundStyle(.secondary)
       }.padding(.horizontal,12).frame(minHeight:46).contentShape(Rectangle())
         .background((key != nil ? Color.green : color).opacity(key != nil || selected == id ? 0.22 : 0.06), in: .rect(cornerRadius:12))
-        .overlay(RoundedRectangle(cornerRadius:12).stroke(selected == id ? Color.accentColor : .clear, lineWidth:2))
+        .overlay(RoundedRectangle(cornerRadius:12).stroke(selected == id || pairTarget == id ? Color.accentColor : .clear, lineWidth:2))
     }.buttonStyle(.plain).draggable("pad/\(id)")
+      .dropDestination(for: String.self) { values, _ in
+        guard let other = draggedPad(values) else { return false }
+        return pair(other,with:id)
+      } isTargeted: { over in
+        if over && acceptsPair { pairTarget = id }
+        else if pairTarget == id { pairTarget = nil }
+      }
   }
 
-  private func controls(_ id:Int) -> some View {
+  @ViewBuilder private func controls(_ id:Int) -> some View {
     let first = room.map.primary(id)
     let paired = room.map.partners[first] != nil
     let label = paired ? (first == id ? "Joy-Con L" : "Joy-Con R") : room.map.style(id).label
-    let candidates = room.map.sources.filter {
-      $0 != id && $0 % 10 != 0 && room.map.primary($0) == $0 && room.map.partners[$0] == nil
-    }.sorted()
-    return Menu {
-      if paired {
-        Button(roomText("Separate Joy-Con", vision:"拆分左右手把")) {
-          room.style(first,.left)
-          selected = nil
-        }
-      } else {
-        Section {
-          ForEach(PadStyle.allCases,id:\.rawValue) { style in
-            Button { room.style(id,style) } label: {
-              if room.map.style(id) == style { Label(style.label,systemImage:"checkmark") }
-              else { Text(style.label) }
+    let candidates = room.map.sources.filter { room.map.canPair($0,with:id) }.sorted()
+    let system = room.map.isSystemPair(id)
+    let touch = SeatMap.isTouch(id)
+    let virtual = room.map.isVirtualHalf(id)
+    let recenter = SeatMap.device(id) == 0 && room.map.index(id) != nil && !virtual && !room.missingGyro.contains(id)
+    let single = room.map.canChangeGrip(id)
+    let hasMenu = single || paired || system || touch || recenter || !candidates.isEmpty
+
+    if hasMenu {
+      Menu {
+        if paired || system {
+          let splitTitle = system ? roomText("Split buttons and sticks", vision:"拆分按鍵與搖桿") :
+            roomText("Separate Joy-Con", vision:"拆分左右手把")
+          Button(splitTitle) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+              room.separate(id)
+              selected = nil
             }
           }
         }
-        if id % 10 != 0 && !candidates.isEmpty {
-          Menu(roomText("Pair with right Joy-Con", vision:"搭配右手把")) {
-            ForEach(candidates,id:\.self) { right in
-              Button(device(right/10)+" · "+name(right)) {
-                room.pair(id,right)
-                selected = nil
+        if !candidates.isEmpty {
+          Menu(roomText("Pair Joy-Con", vision:"配對 Joy-Con")) {
+            ForEach(candidates,id:\.self) { other in
+              Button(name(other)) { pair(other,with:id) }
+            }
+          }
+        }
+        if touch {
+          Section {
+            ForEach(PadStyle.allCases,id:\.rawValue) { style in
+              Button { room.style(id,style) } label: {
+                if room.map.style(id) == style { Label(style.label,systemImage:"checkmark") }
+                else { Text(style.label) }
               }
             }
           }
         }
-      }
-      if (1...8).contains(id), room.map.index(id) != nil {
-        Button { room.recenter(id) } label: {
-          Label(roomText("Recenter motion",vision:"重新校正體感"),systemImage:"scope")
+        if single {
+          Picker(roomText("Grip", vision:"握法"), selection: Binding(
+            get: { room.map.isUpright(id) },
+            set: { room.setUpright($0, for:id) }
+          )) {
+            Text(roomText("Horizontal", vision:"橫握")).tag(false)
+            Text(roomText("Vertical", vision:"直握")).tag(true)
+          }.pickerStyle(.inline)
         }
-      }
-    } label: {
+        if recenter {
+          Button { room.recenter(id) } label: {
+            Label(roomText("Recenter motion",vision:"重新校正體感"),systemImage:"scope")
+          }
+        }
+      } label: { styleLabel(label, id:id, menu:true) }
+    } else {
+      styleLabel(label,id:id,menu:false)
+    }
+  }
+
+  private func styleLabel(_ label: String, id: Int, menu: Bool) -> some View {
+    VStack(alignment: .trailing, spacing: 2) {
       HStack(spacing:4) {
-        if room.motion.contains(id) {
+        if room.motion.contains(id) && !room.map.isVirtualHalf(id) {
           Image(systemName:"waveform").foregroundStyle(.green)
             .accessibilityLabel(roomText("Motion detected", vision:"已偵測到體感"))
         }
         Text(label).lineLimit(1).minimumScaleFactor(0.7)
-        Image(systemName:"chevron.down").imageScale(.small)
-      }.font(.caption.bold()).frame(minWidth:68,minHeight:44)
-    }
+        if menu { Image(systemName:"chevron.down").imageScale(.small) }
+      }.font(.caption.bold())
+      if room.map.canChangeGrip(id) {
+        Text(room.map.isUpright(id) ? roomText("Vertical", vision:"直握") : roomText("Horizontal", vision:"橫握"))
+          .font(.caption2).foregroundStyle(.secondary)
+      }
+      if room.railSources.contains(id) && (room.map.isUpright(id) || room.map.style(id) == .dual) {
+        Text(room.map.detected[id] == .right ? "SL → R · SR → ZR" : "SL → L · SR → ZL")
+          .font(.caption2).foregroundStyle(.secondary)
+      }
+      if room.map.isSystemPair(id) {
+        Text(roomText("System pair",vision:"系統已合併"))
+          .font(.caption2).foregroundStyle(.secondary)
+      }
+      if room.map.isVirtualHalf(id) {
+        Text(roomText("Buttons and sticks only",vision:"僅按鍵與搖桿"))
+          .font(.caption2).foregroundStyle(.secondary)
+      } else if room.missingGyro.contains(id) {
+        Text(roomText("No gyroscope reported",vision:"系統未回報陀螺儀"))
+          .font(.caption2).foregroundStyle(.secondary)
+      }
+    }.frame(minWidth:68,minHeight:44)
   }
 
   private func group(_ guest: Guest?) -> some View {
@@ -144,18 +209,9 @@ struct RoomPanel: View {
           Menu {
             Button(roomText("Disconnect", vision: "中斷連線"), role:.destructive) { room.disconnect(guest) }
           } label: { Image(systemName:"ellipsis.circle").frame(minWidth: 36,minHeight: 40) }
-        } else {
-          Picker("",selection:$room.mirror) {
-            Text(roomText("This device", vision: "空間螢幕")).tag(false)
-            Text(roomText("Mirror to TV", vision: "鏡像 · 電視")).tag(true)
-          }.labelsHidden().pickerStyle(.menu)
         }
       }
-      if guest == nil && room.mirror {
-        Text(roomText("Start mirroring in Control Center. New guests join with controls only.", vision: "請從控制中心啟用鏡像輸出。新加入的朋友預設使用純手把。"))
-          .font(.caption).foregroundStyle(.secondary)
-      }
-      ForEach(room.map.sources.filter { $0/10 == number }.sorted(),id:\.self) { id in
+      ForEach(room.map.sources.filter { SeatMap.device($0) == number }.sorted(),id:\.self) { id in
         HStack(spacing:8) { row(id); controls(id) }
       }
     }
@@ -182,8 +238,10 @@ struct RoomPanel: View {
       ScrollView {
         VStack(alignment:.leading, spacing:14) {
           group(nil)
-          Text(roomText("For two controllers, open the left controller’s menu and choose its right partner.", vision:"雙持時，從左手把的模式選單挑選右手把。"))
-            .font(.caption).foregroundStyle(.secondary)
+          if !room.map.detected.isEmpty {
+            Text(roomText("Drag one Joy-Con onto the other to pair them.", vision:"把一支 Joy-Con 拖到另一支上即可配對。"))
+              .font(.caption).foregroundStyle(.secondary)
+          }
           ForEach(room.guests) { group($0) }
           if !room.status.isEmpty { Text(room.status).font(.callout) }
           if !room.unsupported.isEmpty {

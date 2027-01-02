@@ -79,6 +79,40 @@ extension PhoneRoomHost {
     let invite = host.section().children[1] as! UIAction
     let japanese = UserDefaults.standard.string(forKey: "TestLanguage") == "ja"
     precondition(invite.title == (japanese ? "AirDropで招待" : "Invite via AirDrop") && invite.image != nil)
+    let presenter = UIButton()
+    presenter.addAction(manage, for: .primaryActionTriggered)
+    NotificationCenter.default.post(name: Notification.Name("DMGearMenuWillDisplay"), object: gear)
+    presenter.sendActions(for: .primaryActionTriggered)
+    await wait(150)
+    precondition(host.manager == nil && root.presentedViewController == nil)
+    NotificationCenter.default.post(name: Notification.Name("DMGearMenuDidDismiss"), object: gear)
+    await wait(900)
+    precondition(host.manager != nil && root.presentedViewController === host.manager)
+    let dismissed = host.manager!
+    host.room.guests = Array(1...7)
+    precondition(host.section().children.count == 1)
+    await withCheckedContinuation { done in root.dismiss(animated:false) { done.resume() } }
+    pass("manager waits for gear dismissal; guest invitation available until seven peers")
+    host.showManager()
+    for _ in 0..<30 where root.presentedViewController == nil { await wait(100) }
+    precondition(root.presentedViewController != nil && root.presentedViewController !== dismissed)
+    await withCheckedContinuation { done in root.dismiss(animated:false) { done.resume() } }
+    let blocker = UIViewController()
+    await withCheckedContinuation { done in root.present(blocker,animated:false) { done.resume() } }
+    host.showManager()
+    await withCheckedContinuation { done in root.dismiss(animated:false) { done.resume() } }
+    NotificationCenter.default.post(name: Notification.Name("DMGearMenuWillDisplay"), object: gear)
+    NotificationCenter.default.post(name: Notification.Name("DMGearMenuDidDismiss"), object: gear)
+    await wait(500)
+    precondition(root.presentedViewController == nil)
+    pass("dismissed panel can reopen; a blocked request cannot open from another gear action")
+    host.room.guests = []
+    if UserDefaults.standard.bool(forKey: "PanelOnly") {
+      stop()
+      precondition(gear.menu?.children.count == 1 && current == nil)
+      pass("panel teardown restores original menu")
+      return
+    }
     gear.performPrimaryAction()
     await wait(4800)
     gear.contextMenuInteraction?.dismissMenu()
@@ -117,15 +151,6 @@ extension PhoneRoomHost {
     await wait(400)
     precondition(gear.tintColor == UIColor.systemGreen && manage.title == (japanese ? "コントローラと画面" : "Controllers & Displays"))
     precondition(host.section().children.count == 2)
-    let presenter = UIButton()
-    presenter.addAction(manage, for: .primaryActionTriggered)
-    presenter.sendActions(for: .primaryActionTriggered)
-    await wait(900)
-    precondition(host.manager != nil && root.presentedViewController === host.manager)
-    host.room.guests = Array(1...7)
-    precondition(host.section().children.count == 1)
-    root.dismiss(animated:false)
-    pass("manager first, guest invitation available until seven peers")
     host.room.close()
     await wait(400)
     precondition(gear.tintColor == UIColor.white)

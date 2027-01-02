@@ -31,6 +31,31 @@ int main(int argc, char **argv) {
         [NSUserDefaults.standardUserDefaults registerDefaults:@{@"DmPadLayout":@1,@"DmPadLayoutSplit":@0}];
         assert([request(plain,wide)[@"mode"] intValue] == 1);
         assert([request(plain,@"[2,390,844,44,0,34,0]")[@"mode"] intValue] == 0);
-        puts("PASS: geometry, profile, size, stick, custom face, portrait, live saved modes, invalid input");
+        plain.hostLayout = 2; // live landscape 3D, even for a portrait guest
+        NSString *tall = @"[2,390,844,44,0,34,0]";
+        NSDictionary *vertical = request(plain,tall);
+        assert([vertical[@"mode"] intValue] == 1 && vertical[@"layouts"][1][@"dpad"]);
+        plain.hostLayout = 5; // live split-screen 2D, even for a landscape guest
+        NSDictionary *horizontal = request(plain,wide);
+        assert([horizontal[@"mode"] intValue] == 0 && !horizontal[@"layouts"][0][@"dpad"]);
+        // A transferred offset should match applying that same offset to the
+        // guest's own geometry, including its bounds and collision handling.
+        setenv("DM_TOUCH_LAYOUT","1;2d/face:-4,0",1);
+        PhoneLayout *wideToTall = [PhoneLayout new];
+        wideToTall.hostLayout = 1;
+        setenv("DM_TOUCH_LAYOUT","1;2s/face:-4,0",1);
+        PhoneLayout *tallToWide = [PhoneLayout new];
+        tallToWide.hostLayout = 5;
+        assert([request(wideToTall,tall)[@"layouts"][0] isEqual:request(tallToWide,tall)[@"layouts"][0]]);
+        assert([request(tallToWide,wide)[@"layouts"][0] isEqual:request(wideToTall,wide)[@"layouts"][0]]);
+        assert(![request(tallToWide,wide)[@"layouts"][0][@"0"] isEqual:request(plain,wide)[@"layouts"][0][@"0"]]);
+        plain.hostLayout = 4; // invalid host snapshot preserves the fallback
+        assert([request(plain,wide)[@"mode"] intValue] == 1);
+        plain.hostLayout = 1 + (0x80 | (2 << 3) | 1); // old host with direction pad enabled, left and right sticks disabled
+        NSDictionary *toggles = request(plain,wide);
+        assert([toggles[@"mode"] intValue] == 1 && [toggles[@"controls"] intValue] == 2);
+        plain.hostLayout = 1 + (0x80 | (2 << 3) | 2); // Tap falls back to the guest overlay
+        assert(!request(plain,wide)[@"controls"]);
+        puts("PASS: geometry, profile, custom layout, live host mode and offsets in both guest orientations, invalid input");
     }
 }

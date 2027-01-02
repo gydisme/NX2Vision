@@ -40,17 +40,26 @@ Only the host needs a local build. Pick a game that supports local multiplayer. 
 3. Press a button to identify a controller. Drag it to P1 through P8, or tap the controller and then a seat. Drag between occupied seats to swap. Close the panel to resume input, then enter the game's local multiplayer mode.
 4. For TV play with an iPhone or iPad host, start Screen Mirroring in Control Center. Choose **Controller only** for anyone watching the TV. On Vision Pro, Apple’s **Mirror My View** shares the wearer’s view. Use the NX2Vision Safari stream for a fixed game picture.
 
-**Vision Pro to a shared TV.** One setup to try is to open an invitation on an iPad, select **Low latency** for that guest, and mirror the iPad screen to the TV from Control Center. Keep Safari open on that iPad. Set the other guests to **Controller only** if they watch the TV. The **Mirror to TV** option in NX2Vision only changes the default for new guests. This two-step setup can add delay and still needs an end-to-end test.
+**Vision Pro to a shared TV.** Try opening the invitation on an iPad, selecting **Low latency** for that guest and mirroring its screen to the TV from Control Center. Keep Safari open. This two-step setup can add delay and still needs an end-to-end test.
 
-Once three guests have video enabled, new guests default to controls only. You can change each guest’s setting independently.
+iPhone and iPad hosts detect an external game display automatically. New guests start in **Controller only** mode when that display is active or three guests already have video. You can change each guest’s setting independently.
 
 **Eight seats are shared across all devices.** The game determines the actual player limit. One guest phone can supply touch controls and up to four standard controllers if Safari exposes them. Each guest can use the page’s **⋯** menu to adjust the layout, audio or fullscreen view.
 
 ## Joy-Con and motion
 
-Choose Pro, Joy-Con L, Joy-Con R or Joy-Con L + R beside a controller. When the host sees two separate devices, open the left controller’s menu and choose **Pair with right Joy-Con**. Use **Separate Joy-Con** to split them again. If the OS reports a single combined controller, choose L + R.
+Connect Joy-Con to the host and open **Controllers & Displays**. Press a button to identify each one.
 
-For one player holding a left Joy-Con in one hand and a right Joy-Con in the other, connect both directly to the host. Pair them on the same seat in the controller panel. Move each one and check for a green waveform. Hold still and choose **Recenter motion** to reset the seat’s motion history. Only sensors exposed by the OS are available. A combined device with one sensor shares its readings across both halves. Safari sends buttons and sticks only.
+| What the host sees | To share one seat | To play separately |
+| --- | --- | --- |
+| Two rows, Joy-Con L and R | Drag one onto the other or choose **Pair Joy-Con**. | Choose **Separate Joy-Con** if paired. |
+| One row, Joy-Con L/R | The system already paired them. | Choose **Split buttons and sticks**. Motion stays unavailable on split halves. |
+
+**Both halves go to Standby when you split.** Drag each half to any seat, or tap the half and then a seat. To play with just the right half, move it to P1 and leave the left on Standby. Other players keep their seats. Splitting changes input routing inside the app and leaves Bluetooth pairing intact.
+
+- **Grip.** Choose **Horizontal** or **Vertical** for a single Joy-Con. Touch controls can also act as a single Joy-Con. Standard gamepads use the Pro layout.
+- **Shoulder buttons.** A single sideways controller may expose only SL and SR. In vertical grip or an app-paired set, the panel shows when SL substitutes for L or R and SR for ZL or ZR. A system pair uses its own triggers.
+- **Motion.** A green waveform indicates motion input. If the host reports no gyroscope, changing grip cannot enable it. In our iPhone tests, the system pair exposed R and ZR but no motion data. Safari gamepads send buttons and sticks only.
 
 ## Privacy and performance
 
