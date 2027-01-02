@@ -6,7 +6,7 @@ import plistlib
 import re
 import shutil
 
-from hosts import HERE, OUT, SHELL, V, library, run
+from hosts import HERE, OUT, ROOT, SHELL, V, library, run
 from port import replace_one
 
 
@@ -87,7 +87,7 @@ def shell(source):
     s = replace_one(
         s,
         "        shell_disarm_picture_stretch();",
-        """        [PhoneRoomHost stop];
+        """        [PhoneRoomHost returnToLibrary];
         PhoneRoomUnload();
         shell_disarm_picture_stretch();""",
     )
@@ -153,6 +153,10 @@ def generate(dest, use_staged=False):
     local = dest / "RoomShell"
     local.mkdir(exist_ok=True)
     shutil.copytree(package / "Shell/App", local, dirs_exist_ok=True)
+    # NX2Apple #2022. Only backport to the exact vulnerable shell header.
+    snapshot = local / "SegSnap.h"
+    if hashlib.sha256(snapshot.read_bytes()).hexdigest() == "eb3f4acda36d8fee9d25d5956c825d9b9c0718006d355ab5160a242fb6cf5d9b":
+        shutil.copy2(ROOT / "frontend-ios/Shell/App/SegSnap.h", snapshot)
     (local / "ShellMain.m").write_text(shell(package / "Shell/App/ShellMain.m"))
     with (local / "Shell-Bridging-Header.h").open("a") as f:
         f.write('\n#import "PhoneBridge.h"\n')
@@ -164,6 +168,8 @@ def generate(dest, use_staged=False):
         "RoomProtocol.swift",
         "Pad.swift",
         "RoomPeer.h",
+        "RoomMedia.h",
+        "RoomEncoder.h",
         "RoomPeer.m",
         "PhoneLayout.h",
         "PhoneLayout.m",

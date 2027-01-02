@@ -11,7 +11,8 @@ struct RoomPanel: View {
   private let colors: [Color] = [.blue, .orange, .teal, .purple, .pink, .indigo, .green, .brown]
   private var standby: String { roomText("Standby", vision: "待命") }
   private func device(_ id: Int) -> String {
-    room.guests.first { $0.id == id }?.displayName ?? "Player \(id + 1)"
+    if id == 0 { return room.hostName }
+    return room.guests.first { $0.id == id }?.displayName ?? "Player \(id + 1)"
   }
   private func name(_ id: Int) -> String {
     if room.map.isVirtualHalf(id) { return room.map.style(id).label }
@@ -201,12 +202,11 @@ struct RoomPanel: View {
         Label(device(number), systemImage: number == 0 ? "display" : "person.fill").font(.headline).lineLimit(1)
         Spacer()
         if let guest {
-          Picker("", selection: Binding(get: { room.effectiveMode(guest) },
-            set: { room.mode($0.rawValue, for:guest) })) {
-            ForEach(StreamMode.allCases, id: \.self) { mode in
-              streamLabel(mode).tag(mode)
-            }
-          }.labelsHidden().pickerStyle(.menu).disabled(room.globalMode != nil)
+          Picker("", selection: Binding(get: { room.effectiveMode(guest) == .controller },
+            set: { room.mode($0 ? 2 : 0, for:guest) })) {
+            Text(roomText("With video", vision:"有畫面")).tag(false)
+            streamLabel(.controller).tag(true)
+          }.labelsHidden().pickerStyle(.menu).disabled(room.globalMode == .controller)
           Menu {
             Button(roomText("Disconnect", vision: "中斷連線"), role:.destructive) { room.disconnect(guest) }
           } label: { Image(systemName:"ellipsis.circle").frame(minWidth: 36,minHeight: 40) }
@@ -217,6 +217,19 @@ struct RoomPanel: View {
         let rtt = guest.pathReport & 65535
         Text(verbatim: rtt == 65535 ? path : "\(path) · \(rtt) ms")
           .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+      }
+      if let guest, room.effectiveMode(guest) != .controller, guest.metrics.count == 4 {
+        DisclosureGroup(roomText("Stream diagnostics",vision:"串流診斷")) {
+          let labels = [roomText("Capture",vision:"擷取"), roomText("Encoder",vision:"編碼器"),
+                        roomText("Network",vision:"網路"), roomText("Playback",vision:"播放")]
+          ForEach(0..<4, id:\.self) { i in
+            HStack {
+              Text(verbatim:labels[i])
+              Spacer()
+              Text(verbatim:guest.metrics[i]).monospacedDigit()
+            }
+          }
+        }.font(.caption)
       }
       ForEach(room.map.sources.filter { SeatMap.device($0) == number }.sorted(),id:\.self) { id in
         HStack(spacing:8) { row(id); controls(id) }
@@ -237,13 +250,11 @@ struct RoomPanel: View {
         Button(roomText("Done", vision:"回到遊戲"),action:resume).fontWeight(.semibold)
       }
       HStack {
-        Label(roomText("Global mode", vision: "全域模式"),
-              systemImage: room.globalMode == nil ? "display.2" : "lock.fill")
+        Label(roomText("Resolution", vision:"解析度"), systemImage:"display.2")
         Spacer()
-        Picker("", selection: Binding<StreamMode?>(get: { room.globalMode }, set: { room.globalMode = $0 })) {
-          Text(roomText("Unrestricted", vision: "不限")).tag(nil as StreamMode?)
+        Picker("", selection:$room.globalMode) {
           ForEach(StreamMode.allCases, id: \.self) { mode in
-            streamLabel(mode).tag(Optional(mode))
+            streamLabel(mode).tag(mode)
           }
         }.labelsHidden().pickerStyle(.menu)
         Divider().frame(height:18)
@@ -316,14 +327,70 @@ struct RoomPanel: View {
   }
 }
 
+private struct ChatDisplay: DynamicProperty {
+  @AppStorage("room.chat.overlay") var visible = true
+  @AppStorage("room.chat.corner") var corner = 0
+  @AppStorage("room.chat.size") var size = 1
+  var alignment: Alignment {
+    switch corner {
+    case 1: return .topTrailing
+    case 2: return .bottomLeading
+    case 3: return .bottomTrailing
+    default: return .topLeading
+    }
+  }
+  var font: Font { size == 0 ? .caption : size == 2 ? .title3 : .subheadline }
+}
+
 struct RoomToasts: View {
   let room: Room
+  private var display = ChatDisplay()
   var body: some View {
-    VStack(alignment:.leading,spacing:4) {
-      ForEach(room.chat.suffix(3)) { line in
-        RoomToast(line:line)
+    GeometryReader { proxy in
+      if display.visible && !room.chatVisible {
+        VStack(alignment:display.corner % 2 == 0 ? .leading : .trailing,spacing:4) {
+          ForEach(room.chat.suffix(3)) { line in
+            RoomToast(line:line, font:display.font)
+          }
+        }
+        .frame(maxWidth:proxy.size.width * 0.39,alignment:display.alignment)
+        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:display.alignment)
       }
     }.allowsHitTesting(false).accessibilityHidden(true)
+  }
+}
+
+private struct ChatOptions: View {
+  private var display = ChatDisplay()
+  var body: some View {
+    ScrollView {
+      VStack(spacing:16) {
+        Toggle(roomText("Floating messages",vision:"浮動訊息"),isOn:display.$visible)
+        Picker(roomText("Text size",vision:"文字大小"),selection:display.$size) {
+          Text(roomText("Small",vision:"小")).tag(0)
+          Text(roomText("Medium",vision:"中")).tag(1)
+          Text(roomText("Large",vision:"大")).tag(2)
+        }.pickerStyle(.segmented).disabled(!display.visible)
+        let corners = [
+          roomText("Top left",vision:"左上"),roomText("Top right",vision:"右上"),
+          roomText("Bottom left",vision:"左下"),roomText("Bottom right",vision:"右下")
+        ]
+        LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())]) {
+          ForEach(0..<4) { i in
+            Button { display.corner = i } label: {
+              Text(corners[i]).font(display.font).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth:.infinity,minHeight:44,alignment:Alignment(
+                  horizontal:i % 2 == 0 ? .leading : .trailing,vertical:.center))
+                .padding(.horizontal,12)
+                .background(display.corner == i ? Color.mint.opacity(0.22) : .white.opacity(0.06),
+                            in:.rect(cornerRadius:12))
+            }.buttonStyle(.plain).foregroundStyle(display.corner == i ? Color.mint : .secondary)
+              .accessibilityAddTraits(display.corner == i ? .isSelected : [])
+          }
+        }.disabled(!display.visible).opacity(display.visible ? 1 : 0.45)
+          .accessibilityElement(children:.contain).accessibilityLabel(roomText("Position",vision:"位置"))
+      }.padding(.vertical,6)
+    }
   }
 }
 
@@ -337,10 +404,11 @@ private extension RoomLine {
 
 private struct RoomToast: View {
   let line: RoomLine
+  let font: Font
   @State private var visible = false
   var body: some View {
     Text("\(Text(verbatim:line.author).foregroundColor(line.authorColor).bold())  \(line.text)")
-      .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+      .font(font.weight(.medium)).foregroundStyle(.white)
       .lineLimit(2).padding(.vertical,4).padding(.horizontal,10)
       .background(.black.opacity(0.60), in:.rect(cornerRadius:12))
       .opacity(visible ? 1 : 0)
@@ -357,49 +425,90 @@ private struct RoomToast: View {
 struct RoomChat: View {
   let room: Room
   @State var showMembers = false
+  @State private var settings = false
   let close: () -> Void
-  @State private var draft = ""
+  @State private var name = ""
+  @State private var expandedPin = false
+  @State private var following = true
+  @State private var newer = false
+  private var draft: String { room.chatDraft }
   @FocusState private var typing: Bool
 
   private func send() {
     guard room.connected, !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
           draft.utf16.count <= 160 else { return }
     room.say(draft)
-    draft = ""
+    room.chatDraft = ""
+    following = true
     typing = true
   }
 
   var body: some View {
-    ZStack {
-      Color.black.opacity(0.25).ignoresSafeArea().onTapGesture(perform:close)
-      content
-        .frame(maxWidth:510,maxHeight:520)
-        .background(.regularMaterial,in:.rect(cornerRadius:20))
-        .environment(\.colorScheme,.dark)
+    GeometryReader { area in
+      let wide = area.size.width > area.size.height && area.size.width >= 560
+      ZStack(alignment:wide ? .trailing : .bottom) {
+        Color.black.opacity(0.20).ignoresSafeArea().onTapGesture(perform:close)
+        content
+          .frame(width:min(area.size.width,wide ? max(350,area.size.width * 0.42) : 510,510),
+                 height:min(area.size.height,wide ? 560 : max(340,area.size.height * 0.65)))
+          .background(.regularMaterial,in:.rect(cornerRadius:22))
+          .environment(\.colorScheme,.dark)
+      }
     }
     .accessibilityAction(.escape,close)
-    .onAppear { room.chatVisible = true; typing = !showMembers }
+    .onAppear {
+      name = room.hostName == "Player 1" ? "" : room.hostName
+      room.chatVisible = true
+      typing = !showMembers
+    }
     .onDisappear { room.chatVisible = false }
   }
 
+  private func tab(_ name: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+    Button(action:action) {
+      Label(name,systemImage:icon).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+        .frame(maxWidth:.infinity,minHeight:44)
+        .background(active ? Color.mint.opacity(0.18) : .clear,in:.capsule)
+    }.buttonStyle(.plain).foregroundStyle(active ? Color.mint : .secondary)
+      .accessibilityAddTraits(active ? .isSelected : [])
+  }
+
   private var content: some View {
-    VStack(spacing:12) {
-      HStack {
-        Text(roomText("Chat",vision:"聊天室")).font(.headline)
-        Spacer()
+    VStack(spacing:8) {
+      HStack(spacing:2) {
+        tab(roomText("Chat",vision:"聊天室"),icon:"bubble.left.fill",active:!settings && !showMembers) {
+          settings = false
+          showMembers = false
+          typing = true
+        }
+        tab(room.occupancy,icon:"person.2.fill",active:showMembers && !settings) {
+          settings = false
+          showMembers = true
+          typing = false
+        }.accessibilityLabel(roomText("Members",vision:"成員") + " " + room.occupancy)
         Button {
-          showMembers.toggle()
-          typing = !showMembers
+          settings.toggle()
+          typing = false
         } label: {
-          Label(room.occupancy,systemImage:"person.2.fill").monospacedDigit()
-        }.accessibilityLabel(roomText("Members",vision:"成員"))
-        Button(roomText("Done",vision:"完成"),action:close)
-      }
-      if showMembers {
+          Image(systemName:"gearshape").foregroundStyle(settings ? Color.mint : .white)
+            .frame(width:44,height:44)
+        }.accessibilityLabel(roomText("Chat settings",vision:"聊天設定"))
+        Button(action:close) {
+          Image(systemName:"xmark").frame(width:44,height:44)
+        }.accessibilityLabel(roomText("Done",vision:"完成"))
+      }.buttonStyle(.plain)
+      if settings || showMembers { identity }
+      if settings {
+        ChatOptions()
+      } else if showMembers {
         ScrollView {
           ForEach(room.members) { member in
             HStack {
-              Image(systemName:member.id == 0 ? "person.crop.circle.fill" : "person")
+              let rgb = RoomLine.palette[member.id]
+              Image(systemName:member.id == 0 ? "person.crop.circle.fill" : "circle.fill")
+                .font(member.id == 0 ? .body : .caption2)
+                .foregroundStyle(Color(red:Double(rgb >> 16)/255,green:Double((rgb >> 8) & 255)/255,blue:Double(rgb & 255)/255))
+                .frame(width:22)
               Text(verbatim:member.name).lineLimit(1)
               Spacer()
               Text(member.seats.isEmpty ? roomText("Watching",vision:"旁觀") : member.position)
@@ -408,30 +517,86 @@ struct RoomChat: View {
           }
         }
       } else {
+        if !room.announcement.isEmpty {
+          HStack {
+            Image(systemName:"pin.fill").foregroundStyle(.mint)
+            Button { expandedPin.toggle() } label: {
+              Text(verbatim:room.announcement).font(.subheadline).lineLimit(expandedPin ? nil : 2)
+                .frame(maxWidth:.infinity,alignment:.leading)
+            }
+            Button { room.pin("") } label: { Image(systemName:"pin.slash").frame(width:38,height:38) }
+              .accessibilityLabel(roomText("Unpin",vision:"取消釘選"))
+          }.buttonStyle(.plain).padding(.leading,10).background(.mint.opacity(0.13),in:.rect(cornerRadius:12))
+        }
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(alignment:.leading,spacing:9) {
               ForEach(room.chat) { line in
-                HStack(alignment:.firstTextBaseline,spacing:8) {
-                  Text(verbatim:line.author).font(.subheadline.bold()).foregroundStyle(line.authorColor).lineLimit(1)
-                  Text(verbatim:line.text).fixedSize(horizontal:false,vertical:true)
-                }.id(line.id)
+                if line.authorRGB == nil {
+                  Text(verbatim:line.date.formatted(date:.omitted,time:.shortened) + "  " + line.author + " " + line.text)
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity).id(line.id)
+                } else {
+                  VStack(alignment:.leading,spacing:3) {
+                    HStack(spacing:7) {
+                      Text(verbatim:line.author).font(.caption.bold()).foregroundStyle(line.authorColor).lineLimit(1)
+                      Text(line.date,style:.time).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Text(verbatim:line.text).fixedSize(horizontal:false,vertical:true)
+                  }.padding(.horizontal,12).padding(.vertical,8)
+                    .background(.white.opacity(0.065),in:.rect(cornerRadius:14)).id(line.id)
+                }
               }
             }.frame(maxWidth:.infinity,alignment:.leading)
-          }.onChange(of:room.chat.last?.id,initial:true) {
-            if let id = room.chat.last?.id { proxy.scrollTo(id,anchor:.bottom) }
+          }.defaultScrollAnchor(.bottom)
+          .onScrollGeometryChange(for:Bool.self) { g in
+            g.visibleRect.maxY >= g.contentSize.height - 30
+          } action: { _, end in
+            following = end
+            if end { newer = false }
+          }
+          .onChange(of:room.chat.last?.id) {
+            if following, let id = room.chat.last?.id { proxy.scrollTo(id,anchor:.bottom) }
+            else { newer = true }
+          }.overlay(alignment:.bottomTrailing) {
+            if newer {
+              Button {
+                if let id = room.chat.last?.id { proxy.scrollTo(id,anchor:.bottom) }
+              } label: { Image(systemName:"arrow.down.circle.fill").font(.title) }
+                .accessibilityLabel(roomText("Chat",vision:"聊天室"))
+            }
           }
         }
+        composer
       }
+    }.padding(.horizontal,14).padding(.vertical,8)
+  }
+
+  private var identity: some View {
+    HStack {
+      Image(systemName:"pencil").foregroundStyle(.mint)
+      TextField(roomText("My name",vision:"我的暱稱"),text:$name,prompt:Text(name.isEmpty ? "Player 1" : room.hostName))
+        .textFieldStyle(.roundedBorder).submitLabel(.done)
+        .onSubmit { room.renameHost(name) }
+      Button(roomText("Save name",vision:"儲存暱稱")) { room.renameHost(name) }
+        .disabled(name.utf16.count > 20 || name.utf8.count > 64)
+    }.font(.subheadline).tint(.mint)
+  }
+
+  private var composer: some View {
       HStack {
-        TextField(roomText("Message",vision:"輸入訊息"),text:$draft)
+        TextField(roomText("Message",vision:"輸入訊息"),text:Binding(
+          get:{ room.chatDraft }, set:{ room.chatDraft = $0 }))
           .textFieldStyle(.roundedBorder).focused($typing).submitLabel(.send).onSubmit(send)
-          .onChange(of:typing) { if typing { showMembers = false } }
         if draft.utf16.count > 140 { Text("\(draft.utf16.count)/160").font(.caption) }
+        Button {
+          room.pin(draft)
+          room.chatDraft = ""
+        } label: { Image(systemName:"pin.fill").frame(width:32,height:40) }
+          .accessibilityLabel(roomText("Pin announcement",vision:"釘選公告"))
+          .disabled(draft.utf16.count > 160 || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
         Button(action:send) { Image(systemName:"arrow.up.circle.fill").font(.title2) }
           .accessibilityLabel(roomText("Send",vision:"傳送"))
           .disabled(draft.utf16.count > 160 || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-      }.disabled(!room.connected)
-    }.padding()
+      }.disabled(!room.connected).tint(.mint)
   }
 }

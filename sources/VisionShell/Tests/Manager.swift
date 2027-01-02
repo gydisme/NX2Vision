@@ -22,6 +22,7 @@ import Observation
 }
 @MainActor func GameStream(_ targets:[RoomPeer]?) { viewers = targets?.count ?? 0 }
 func GameAudio() -> Data? { nil }
+func RoomSendAudio(_ peers: [RoomPeer], _ packet: Data) {}
 func roomText(_ text:String, vision:String) -> String { text }
 @MainActor final class RoomServer {
   enum LookupError: Error { case permission, noAddress }
@@ -47,7 +48,10 @@ final class RoomPeer {
   func answer(_ sdp:String,reply: @escaping @Sendable (String?)->Void) { reply("OK") }
   var state = [String:Any]()
   func sendControl(_ packet:Data) { state = try! JSONSerialization.jsonObject(with: packet) as! [String:Any] }
-  func sendAudio(_ packet:Data) {}
+  var reloads = 0
+  func reloadGameLayout() { reloads += 1 }
+  func sampleStream() {}
+  var streamMetrics: [String] = []
   var height: Int32 = 0
   var fps: Int32 = 0
   func configureHeight(_ target:Int32, fps:Int32) { height = target; self.fps = fps }
@@ -82,8 +86,31 @@ extension Room {
     precondition(Set(RoomLine.palette).count == SeatMap.maxGuests + 1)
     let packet = try! JSONSerialization.jsonObject(with:first.peer.messages[0]) as! [Any]
     precondition(packet[2] as? Int == RoomLine.palette[leaving.id] && chat.last?.authorRGB == packet[2] as? Int)
+    precondition((packet[3] as? Int64 ?? 0) > 1000000000000)
     chatVisible = true
     precondition(!unread)
+    renameHost("  Test   host ")
+    precondition(hostName == "Test host" && members.first?.name == hostName)
+    renameHost("")
+    pin("Dinner at six")
+    let seats = map.seats
+    enterLibrary()
+    precondition(waiting && viewers.isEmpty && first.peer.state["waiting"] as? Bool == true)
+    active = false
+    first.lastSeen = now-100
+    tick()
+    active = true
+    precondition(first.lastSeen > now-1 && guests.count == 11 && viewers.isEmpty)
+    resumeGame()
+    precondition(!waiting && viewers.count == SeatMap.maxGuests && first.peer.reloads == 1 && first.peer.connected && map.seats == seats)
+    for _ in 1..<50 {
+      enterLibrary()
+      precondition(waiting && viewers.isEmpty)
+      resumeGame()
+    }
+    precondition(guests.allSatisfy { $0.peer.reloads == 50 && $0.peer.connected })
+    precondition(map.seats == seats && announcement == "Dinner at six")
+    print("PASS: nicknames, timestamp, suspend/resume and 50 game switches preserve seats and peers")
     disconnect(leaving)
     precondition(occupancy == "11/12")
     precondition(guests.allSatisfy { $0.peer.state["occupancy"] as? String == "11/12" })
@@ -91,6 +118,9 @@ extension Room {
     disconnect(leaving)
     precondition(occupancy == "12/12")
     precondition(guests.last?.peer.messages.isEmpty == true)
+    precondition(guests.last?.peer.state["pin"] as? String == "Dinner at six")
+    pin("")
+    precondition(first.peer.state["pin"] as? String == "")
     say("stale",from:leaving)
     say("  ")
     say(String(repeating:"a", count:161))
@@ -132,33 +162,27 @@ extension Room {
     externalDisplay = true
     room.scanNow()
     for _ in 0..<6 { room.fakeJoin() }
-    precondition(room.guests.count == 7 && viewers == 7 && room.globalMode == nil)
-    precondition(room.guests.allSatisfy { $0.mode == .p540 && $0.peer.height == 540 })
+    precondition(room.guests.count == 7 && viewers == 7 && room.globalMode == .p540)
+    precondition(room.guests.allSatisfy { !$0.controllerOnly && $0.peer.height == 540 })
     precondition(room.streamRate == .fps30 && StreamRate.allCases.map(\.rawValue) == [15,24,30,60])
     for rate in StreamRate.allCases {
       room.streamRate = rate
       room.globalMode = .p480
       precondition(room.guests.allSatisfy { $0.peer.fps == rate.rawValue && $0.peer.height == 480 })
-      room.globalMode = nil
-      room.mode(1,for:room.guests[0])
-      precondition(room.guests.allSatisfy { $0.peer.fps == rate.rawValue && $0.peer.state["fps"] as? Int32 == rate.rawValue })
+      room.globalMode = .p720
+      precondition(room.guests.allSatisfy { $0.peer.fps == rate.rawValue && $0.peer.height == 720 })
     }
     room.streamRate = .fps30
-    print("PASS: host FPS independent of global and individual resolution")
-    room.mode(3,for:room.guests[0])
-    room.mode(1,for:room.guests[1])
-    for guest in room.guests.dropFirst(2) { room.mode(2,for:guest) }
-    precondition(viewers == 2 && room.guests[0].peer.height == 480 && room.guests[1].peer.height == 720)
-    for preset in StreamMode.allCases {
-      room.globalMode = preset
-      room.mode(0,for:room.guests[0])
-      precondition(viewers == (preset == .controller ? 0 : 7))
-      precondition(room.guests.allSatisfy { room.effectiveMode($0) == preset && (preset == .controller || $0.peer.height == preset.height) })
-    }
-    room.globalMode = nil
-    precondition(viewers == 2 && room.guests[0].mode == .p480 && room.guests[1].mode == .p720)
-    room.mode(2,for:room.guests[1])
-    print("PASS: unrestricted 540p default, mixed settings, all four locks, blocked guest override and restored choices")
+    for guest in room.guests.dropFirst() { room.mode(2,for:guest) }
+    precondition(viewers == 1)
+    for raw in [1,3,4,255] { room.mode(raw,for:room.guests[1]) }
+    precondition(viewers == 1 && room.guests[1].controllerOnly)
+    room.globalMode = .controller
+    room.mode(0,for:room.guests[1])
+    precondition(viewers == 0)
+    room.globalMode = .p540
+    precondition(viewers == 1 && room.guests[0].peer.height == 540)
+    print("PASS: host resolution and fps, individual opt-out, invalid resolution requests ignored, global controls only")
     externalDisplay = false
     room.scanNow()
     precondition(!room.mirror && viewers == 1)
@@ -206,13 +230,13 @@ extension Room {
     precondition(activePlayers[2] == 4 && activePlayers[3] == 2 && activePlayers[12] == nil)
     room.move(70,to:2)
     precondition(activePlayers[8] == 8 && activePlayers[3] == 8)
-    room.mode(1,for:g[1])
+    room.mode(0,for:g[1])
     precondition(viewers == 2)
     room.disconnect(g[0])
     precondition(viewers == 1 && flags == 0xffffffffffff0002 && room.map.seats == [1,nil,70,20,30,40,50,60])
     room.mode(2,for:g[1])
     precondition(viewers == 0)
-    room.mode(1,for:g[1])
+    room.mode(0,for:g[1])
     precondition(viewers == 1)
     room.disconnect(g[1])
     precondition(viewers == 0 && g[2].peer.connected && activePlayers[5] == 8)

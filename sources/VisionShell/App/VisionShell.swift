@@ -88,7 +88,7 @@ struct Player: View {
       }
       do {
         screen = try game.load(url) {
-          room.close()
+          room.enterLibrary()
           showChat = false
           roomPanel = false
           sharing = nil
@@ -101,6 +101,7 @@ struct Player: View {
           if let scopedURL = selectedURL { scopedURL.stopAccessingSecurityScopedResource() }
           selectedURL = nil
         }
+        room.resumeGame()
         selectedURL = scoped ? url : nil
         updateFocus()
       } catch let failure {
@@ -133,7 +134,14 @@ struct Player: View {
 
   private var library: some View {
     VStack(alignment: .leading, spacing: 20) {
-      Text("NX2Apple").font(.largeTitle.bold())
+      HStack {
+        Text("NX2Apple").font(.largeTitle.bold())
+        if room.waiting {
+          Spacer()
+          Button("聊天室 · " + room.occupancy) { openChat() }
+          Button("結束房間",role:.destructive) { room.close() }
+        }
+      }
       Label(
         controller ? "P1 實體手把已連線" : "請將實體手把連接到 Vision Pro 以操作 P1",
         systemImage: "gamecontroller.fill"
@@ -214,7 +222,7 @@ struct Player: View {
     }.frame(minWidth: 960, minHeight: screen == nil ? 560 : 540)
       .background(WindowSizing(playing: screen != nil))
       .overlay {
-        if showChat && screen != nil {
+        if showChat && (screen != nil || room.waiting) {
           RoomChat(room:room,showMembers:showMembers) { showChat = false }
         } else if roomPanel && screen != nil {
           RoomPanel(resume: resumeGame, share: { sharing = SharedInvite(url: $0) }, room: room,
@@ -275,7 +283,6 @@ struct Player: View {
       }
     }
     .onChange(of: phase) {
-      if phase == .background { room.close() }
       if phase == .active {
         controller = GameHasController(nil)
         recoverAudio(manual: false)

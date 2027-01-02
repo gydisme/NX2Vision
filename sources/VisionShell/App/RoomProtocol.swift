@@ -19,6 +19,12 @@ struct GuestName {
     guard bytes[0] == 1, next > sequence, size <= 64,
           let raw = String(bytes: bytes[4..<(4 + size)], encoding: .utf8),
           raw.utf16.count <= 20 else { return false }
+    text = Self.cleanName(raw)
+    sequence = next
+    return true
+  }
+
+  static func cleanName(_ raw: String) -> String {
     var clean = ""
     for scalar in raw.unicodeScalars {
       if scalar.properties.isBidiControl || scalar.properties.isWhitespace {
@@ -27,9 +33,7 @@ struct GuestName {
         clean.unicodeScalars.append(scalar)
       }
     }
-    text = clean.split(separator: " ").joined(separator: " ")
-    sequence = next
-    return true
+    return clean.split(separator: " ").joined(separator: " ")
   }
 }
 
@@ -145,6 +149,11 @@ struct DeviceInput {
     }
     return true
   }
+  mutating func resync() {
+    sequence = nil
+    expire(.infinity)
+  }
+
   mutating func expire(_ now: TimeInterval) {
     if now - last > 0.22 && pads.contains(where: { $0 != Pad() }) {
       pads = Array(repeating: Pad(), count: 5)

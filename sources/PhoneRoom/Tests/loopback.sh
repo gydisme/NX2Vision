@@ -22,7 +22,7 @@ clang -fobjc-arc -I App -I "${PAD_STUBS:-$(dirname "$(dirname "$G")")}" -c App/P
 clang -fobjc-arc -framework Foundation -framework CoreGraphics "$V/Tests/Layout.m" layout.o -o layout-test
 ./layout-test "$DM_PROFILE"
 swiftc -import-objc-header App/RoomPeer.h -F "$F" -Xlinker -rpath -Xlinker "$F" \
-  -framework LiveKitWebRTC -framework QuartzCore -framework Metal -framework CoreVideo \
+  -framework AudioToolbox -framework LiveKitWebRTC -framework QuartzCore -framework Metal -framework CoreVideo \
   App/Pad.swift App/RoomProtocol.swift App/RoomServer.swift peer.o layout.o "$V/Tests/RoomLoopback.swift" -o loopback
 ./loopback --lan
 ./loopback --lan --portrait

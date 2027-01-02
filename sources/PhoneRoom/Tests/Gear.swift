@@ -13,6 +13,9 @@
   var quality = false
   var route: Int32 = 0
   var active = true
+  var waiting = false
+  func enterLibrary() { waiting = true }
+  func resumeGame() { waiting = false }
   var canRetryLAN = false
   func retryLAN() { canRetryLAN = false }
   func prepareInvite() {
@@ -178,6 +181,10 @@ extension PhoneRoomHost {
     precondition(host.countLabel.text == "2/12" && !host.countLabel.isHidden)
     precondition(host.chatButton.superview === pad && host.toastHost?.view.isUserInteractionEnabled == false)
     precondition(host.chatButton.frame.minY >= gear.frame.maxY + 8)
+    let block = CGRect(x:80,y:90,width:90,height:90)
+    let clear = freePoint(CGPoint(x:120,y:125),in:CGRect(x:22,y:22,width:280,height:420),avoiding:[block])
+    precondition(!block.contains(clear))
+    pass("chat position avoids covered game controls")
     host.chatButton.sendActions(for:.touchUpInside)
     await wait(850)
     precondition(root.presentedViewController == nil && host.chatHost?.parent === root)
@@ -206,5 +213,18 @@ extension PhoneRoomHost {
     stop()
     precondition(gear.menu?.children.count == 1 && current == nil)
     pass("background and teardown restore original menu")
+    install(in:window)
+    await wait(450)
+    let previous = current!.room
+    previous.open = true
+    previous.connected = true
+    previous.guests = [1]
+    returnToLibrary()
+    precondition(previous.waiting && current?.lobby.window === window)
+    install(in:window)
+    await wait(450)
+    precondition(current?.room === previous && !previous.waiting && previous.connected)
+    stop()
+    pass("library to next game keeps room and removes library button")
   }
 }

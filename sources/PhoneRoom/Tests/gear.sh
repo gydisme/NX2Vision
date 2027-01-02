@@ -38,8 +38,8 @@ for language in en ja; do
       xcrun simctl io "$SIM" screenshot "menu-$language.png"
       captured=true
     fi
-    if grep -q 'teardown' "$LOG"; then break; fi
+    if grep -q 'library to next game' "$LOG"; then break; fi
   done
   cat "$LOG"
-  grep -q 'teardown' "$LOG" || exit 1
+  grep -q 'library to next game' "$LOG" || exit 1
 done

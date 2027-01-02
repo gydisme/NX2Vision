@@ -8,6 +8,8 @@
 #import <sys/ioctl.h>
 #import <sys/sockio.h>
 #import <unistd.h>
+#import "RoomMedia.h"
+#import "RoomEncoder.h"
 
 // A Wi-Fi infrastructure interface is distinct from AirDrop's peer-to-peer link.
 int RoomInterfaceType(const char *name) {
@@ -32,6 +34,7 @@ void RoomUsePeer(RoomPeer *peer) { RoomUsePeers(peer ? @[peer] : nil); }
 void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     // Independent congestion controllers otherwise compete for the same
     // uplink. Reserve headroom for audio and input without reducing FPS.
+    if (!peers.count) { roomOpus = nil; opusUnavailable = NO; opusRetry = 0; opusFailures = 0; }
     int remote = 0;
     for (RoomPeer *peer in peers) if (peer.usesUplink) remote++;
     const int rate = MIN(30, peers.firstObject.frameRate);
@@ -43,6 +46,7 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
 }
 
 @interface RoomPeer () <LKRTCDataChannelDelegate>
+@property(atomic,strong) PhoneLayout *layout;
 @end
 @implementation RoomPeer {
     LKRTCPeerConnection *_pc;
@@ -51,14 +55,26 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     CFTimeInterval _nextChat;
     NSData *_page;
     uint16_t _audioSequence;
+    _Atomic uint8_t _audioMode; // 0 PCM, 1 Opus, 2 muted.
+    _Atomic int _rxFPS, _rxStalls, _rxHeight;
+    _Atomic unsigned _rxSample;
+    unsigned _lastPlaySample;
+    CFTimeInterval _lastSample;
+    BOOL _sampling;
+    int _badSamples, _goodSamples, _step;
+    unsigned long _lastCapture, _lastPoolDrops, _lastStale, _lastLock, _lastEncodes, _lastReuses;
+    double _minimumRTT;
+    double _lastFrames, _lastEncodeTime, _lastBytes;
+    NSArray<NSString *> *_metrics;
     LKRTCVideoSource *_source;
     LKRTCRtpSender *_sender;
     int _videoLimit;
+    BOOL _configured;
     LKRTCVideoCapturer *_capturer;
     CVMetalTextureCacheRef _cache;
     CVPixelBufferPoolRef _pool;
     CFTimeInterval _nextFrame, _nextLayout, _nextName;
-    PhoneLayout *_layout;
+
     int _poolHeight;
     _Atomic int _height, _fps;
     os_unfair_lock _frameGate;
@@ -71,7 +87,7 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     dispatch_once(&once, ^{
         LKRTCInitializeSSL();
         factory = [[LKRTCPeerConnectionFactory alloc]
-            initWithEncoderFactory:[LKRTCVideoEncoderFactoryH264 new]
+            initWithEncoderFactory:[RoomVideoFactory new]
             decoderFactory:[LKRTCVideoDecoderFactoryH264 new]];
     });
     return factory;
@@ -118,11 +134,11 @@ void RoomUsePeers(NSArray<RoomPeer *> *peers) {
     if (_cache) CFRelease(_cache);
 }
 static int streamWidth(int height) {
-    return height == 480 ? 854 : height == 540 ? 960 : 1280;
+    return height == 360 ? 640 : height == 480 ? 854 : height == 540 ? 960 : 1280;
 }
 - (int)height {
     int height = _height;
-    return height ?: (_layout.quality ? 720 : 540);
+    return height ?: (self.layout.quality ? 720 : 540);
 }
 - (int)frameRate { return _fps ?: 30; }
 - (void)configureHeight:(int)height fps:(int)fps {
@@ -131,23 +147,101 @@ static int streamWidth(int height) {
     if (_height == height && _fps == fps) return;
     _fps = fps;
     _height = height;
-    [_source adaptOutputFormatToWidth:streamWidth(height) height:height fps:fps];
+    _step = _badSamples = _goodSamples = 0;
+    [self applyFormat];
+}
+- (void)applyFormat {
+    int h = self.height;
+    for (int i = 0; i < _step; i++) h = h == 720 ? 540 : h == 540 ? 480 : 360;
+    [_source adaptOutputFormatToWidth:streamWidth(h) height:h fps:self.frameRate];
+}
+- (void)adaptToCongestion:(BOOL)congested healthy:(BOOL)healthy {
+    _badSamples = congested ? _badSamples+1 : 0;
+    _goodSamples = healthy ? _goodSamples+1 : 0;
+    int maxStep = self.height == 720 ? 3 : self.height == 540 ? 2 : 1;
+    if (_badSamples >= 2 && _step < maxStep) {
+        _step++; _badSamples = 0; [self applyFormat];
+    } else if (_goodSamples >= 12 && _step > 0) {
+        _step--; _goodSamples = 0; [self applyFormat];
+    }
 }
 - (BOOL)usesUplink {
     return _bootstrap != nil && self.pathReport < 65536;
 }
 - (void)limitVideoTo:(int)bps {
-    if (bps == _videoLimit) return;
+    if (_configured && bps == _videoLimit) return;
+    if (!self.connected) return;
     LKRTCRtpParameters *parameters = _sender.parameters;
     if (!parameters.encodings.count) return;
     NSNumber *limit = bps ? @(bps) : nil;
     for (LKRTCRtpEncodingParameters *encoding in parameters.encodings)
         encoding.maxBitrateBps = limit;
+    parameters.degradationPreference = @(LKRTCDegradationPreferenceMaintainFramerateAndResolution);
     _sender.parameters = parameters;
+    _configured = YES;
     _videoLimit = bps;
 }
+- (NSArray<NSString *> *)streamMetrics { return _metrics ?: @[]; }
+- (void)sampleStream {
+    if (_sampling || !self.connected) return;
+    _sampling = YES;
+    __weak RoomPeer *weak = self;
+    [_pc statisticsWithCompletionHandler:^(LKRTCStatisticsReport *report) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [weak consumeReport:report]; });
+    }];
+}
+- (void)consumeReport:(LKRTCStatisticsReport *)report {
+    _sampling = NO;
+    if (!self.connected) return;
+    NSDictionary *out = nil;
+    double rtt = 0, loss = 0;
+    for (LKRTCStatistics *stat in report.statistics.allValues) {
+        NSDictionary *v = stat.values;
+        if ([stat.type isEqual:@"outbound-rtp"] && v[@"framesEncoded"]) out = v;
+        if ([stat.type isEqual:@"remote-inbound-rtp"]) {
+            rtt = [v[@"roundTripTime"] doubleValue];
+            loss = [v[@"fractionLost"] doubleValue];
+        }
+        if (!rtt && [stat.type isEqual:@"candidate-pair"] && [v[@"nominated"] boolValue])
+            rtt = [v[@"currentRoundTripTime"] doubleValue];
+    }
+    if (!out) return;
+    double now = CACurrentMediaTime(), dt = now - _lastSample;
+    double frames = [out[@"framesEncoded"] doubleValue], elapsed = [out[@"totalEncodeTime"] doubleValue];
+    double bytes = [out[@"bytesSent"] doubleValue], delta = frames - _lastFrames;
+    unsigned long captures = captureCount, pool = poolDrops, stale = staleDrops, lock = lockDrops;
+    unsigned long encodes = videoEncodes, reuse = videoReuses;
+    if (dt > .4 && dt < 4 && delta >= 0 && bytes >= _lastBytes) {
+        NSString *sound = self.audioMode == 2 ? @"—" : self.audioMode == 1 && !opusUnavailable ? @"Opus" : @"PCM";
+        _metrics = @[
+            [NSString stringWithFormat:@"%.0f fps · ↓%lu", (captures - _lastCapture)/dt,
+                (pool-_lastPoolDrops)+(stale-_lastStale)+(lock-_lastLock)],
+            [NSString stringWithFormat:@"%.0f fps · %.1f ms · %lu/%lu",delta/dt,
+                delta > 0 ? 1000*(elapsed-_lastEncodeTime)/delta : 0,encodes-_lastEncodes,reuse-_lastReuses],
+            [NSString stringWithFormat:@"%.0f kbps · %.0f ms · %.1f%% · %@",(bytes-_lastBytes)*.008/dt,rtt*1000,loss*100,sound],
+            [NSString stringWithFormat:@"%dp · %d fps · ⏸ %d",_rxHeight,_rxFPS,_rxStalls]
+        ];
+        // Resolve sustained congestion per peer. Preserve the room's chosen ceiling.
+        if (rtt > 0 && (!_minimumRTT || rtt < _minimumRTT)) _minimumRTT = rtt;
+        BOOL queueing = rtt > _minimumRTT + .12 && rtt > _minimumRTT * 1.5;
+        // A slow decoder can miss frames even on a path with zero packet loss.
+        // Never use the same playback report twice or downscale a stalled host.
+        unsigned sample = _rxSample;
+        BOOL playbackLimited = sample != _lastPlaySample && _rxHeight > 0 &&
+            _rxStalls >= 2 && delta/dt >= self.frameRate*.8 && _rxFPS < delta/dt*.8;
+        _lastPlaySample = sample;
+        BOOL congested = playbackLimited || loss > .04 || (queueing && loss > .01) ||
+            ([out[@"qualityLimitationReason"] isEqual:@"bandwidth"] && (queueing || delta/dt < self.frameRate * .8));
+        BOOL healthy = loss < .01 && delta > 0 && !congested;
+        [self adaptToCongestion:congested healthy:healthy];
+    }
+    _lastSample = now; _lastFrames = frames; _lastEncodeTime = elapsed; _lastBytes = bytes;
+    _lastCapture = captures; _lastPoolDrops = pool; _lastStale = stale; _lastLock = lock;
+    _lastEncodes = encodes; _lastReuses = reuse;
+}
+- (void)reloadGameLayout { self.layout = [PhoneLayout new]; }
 - (void)updateHostLayout:(int)layout {
-    _layout.hostLayout = layout;
+    self.layout.hostLayout = layout;
 }
 - (void)sendChat:(NSData *)message {
     if (_chat.readyState == LKRTCDataChannelStateOpen && _chat.bufferedAmount < 8192)
@@ -201,12 +295,21 @@ static int streamWidth(int height) {
         CFTimeInterval now = CACurrentMediaTime();
         if (now < _nextLayout || b.data.length > 160) return;
         _nextLayout = now + 0.10;
-        NSData *reply = [_layout reply:b.data];
+        NSData *reply = [self.layout reply:b.data];
         // Avoid re-entering the WebRTC signalling thread from its receive callback.
         if (reply) dispatch_async(dispatch_get_main_queue(), ^{
             if (self.connected && channel.bufferedAmount < 3840)
                 [channel sendData:[[LKRTCDataBuffer alloc] initWithData:reply isBinary:NO]];
         });
+        return;
+    }
+    if (b.data.length == 5) {
+        const uint8_t *p = b.data.bytes;
+        if (p[0] == 0xA6 && p[1] <= 2) {
+            _audioMode = p[1];
+            _rxFPS = p[2]; _rxStalls = p[3]; _rxHeight = p[4] * 4;
+            _rxSample++;
+        }
         return;
     }
     if (b.data.length == 68) {
@@ -218,16 +321,20 @@ static int streamWidth(int height) {
     void (^input)(NSData *) = self.onInput;
     if (input) input(b.data);
 }
+- (int)audioMode { return _audioMode; }
 - (void)sendAudio:(NSData *)packet {
-    if (!self.connected || packet.length != 960) return;
-    // Number 20 ms blocks before dropping congested packets. The receiver
-    // can schedule out-of-order arrivals without delaying controller input.
-    uint16_t sequence = CFSwapInt16HostToLittle(_audioSequence++);
-    if (_data.bufferedAmount >= 4 * 962) return;
-    NSMutableData *block = [NSMutableData dataWithBytes:&sequence length:sizeof(sequence)];
+    RoomSendAudio(@[self], packet);
+}
+- (void)sendBlock:(NSData *)packet opus:(BOOL)opus {
+    if (!self.connected) return;
+    uint16_t sequence = _audioSequence++;
+    if (_data.bufferedAmount >= 1920) return;
+    uint8_t header[4] = {0xA6, opus, sequence & 255, sequence >> 8};
+    NSMutableData *block = [NSMutableData dataWithBytes:header length:sizeof header];
     [block appendData:packet];
     [_data sendData:[[LKRTCDataBuffer alloc] initWithData:block isBinary:YES]];
 }
+
 // Gather candidates into one answer for both LAN and PeerServer signalling.
 - (void)collect:(int)remaining reply:(void (^)(NSString *))reply {
     if (self.failed) { reply(nil); return; }
@@ -292,7 +399,7 @@ static int streamWidth(int height) {
 // a stream frame rather than blocking game presentation on a slow encoder.
 - (id<MTLTexture>)next:(id<MTLDevice>)device viewers:(NSArray<RoomPeer *> *)viewers finish:(RoomDone __strong *)finish {
     CFTimeInterval now = CACurrentMediaTime();
-    if (now < _nextFrame) return nil;
+    if (now + 0.001 < _nextFrame) return nil;
     int height = 0;
     for (RoomPeer *p in viewers) {
         int requested = p.height;
@@ -313,7 +420,7 @@ static int streamWidth(int height) {
     if (!_pool && CVPixelBufferPoolCreate(NULL, NULL, (__bridge CFDictionaryRef)desc, &_pool)) return nil;
     CVPixelBufferRef pixels = NULL;
     NSDictionary *limit = @{(id)kCVPixelBufferPoolAllocationThresholdKey:@5};
-    if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(NULL, _pool, (__bridge CFDictionaryRef)limit, &pixels)) return nil;
+    if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(NULL, _pool, (__bridge CFDictionaryRef)limit, &pixels)) { poolDrops++; return nil; }
     CVMetalTextureRef image = NULL;
     NSDictionary *opts = @{(id)kCVMetalTextureUsage:@(MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead)};
     if (CVMetalTextureCacheCreateTextureFromImage(NULL, _cache, pixels, (__bridge CFDictionaryRef)opts,
@@ -331,7 +438,10 @@ static int streamWidth(int height) {
             os_unfair_lock_lock(&self->_frameGate);
             BOOL latest = now == self->_latestReady;
             os_unfair_lock_unlock(&self->_frameGate);
+            if (!latest) staleDrops++;
             if (latest) {
+                NSNumber *identifier = @(++captureCount);
+                CVBufferSetAttachment(pixels,CFSTR("NX2Capture"),(__bridge CFTypeRef)identifier,kCVAttachmentMode_ShouldNotPropagate);
                 // Capture once at the largest requested size. Give each encoder
                 // its own target dimensions without another game render pass.
                 for (RoomPeer *p in viewers) {
@@ -353,8 +463,31 @@ static int streamWidth(int height) {
 }
 @end
 
+void RoomSendAudio(NSArray<RoomPeer *> *peers, NSData *packet) {
+    if (packet.length != 960) return;
+    NSData *compressed = nil;
+    BOOL attempted = NO;
+    if (opusUnavailable && opusFailures < 3 && CACurrentMediaTime() >= opusRetry) opusUnavailable = NO;
+    for (RoomPeer *p in peers) {
+        int mode = p.audioMode;
+        if (mode == 2 || !p.connected) continue;
+        if (mode == 1 && !attempted && !opusUnavailable) {
+            attempted = YES;
+            if (!roomOpus) roomOpus = [RoomOpus new];
+            compressed = [roomOpus encode:packet];
+            if (!compressed) {
+                roomOpus = nil;
+                opusUnavailable = YES;
+                opusRetry = CACurrentMediaTime() + 5 * ++opusFailures;
+            }
+        }
+        BOOL opus = mode == 1 && compressed;
+        [p sendBlock:opus ? compressed : packet opus:opus];
+    }
+}
+
 id<MTLTexture> RoomNextFrame(id<MTLDevice> device, RoomDone __strong *done) {
-    if (!os_unfair_lock_trylock(&gate)) return nil;
+    if (!os_unfair_lock_trylock(&gate)) { lockDrops++; return nil; }
     NSArray<RoomPeer *> *viewers = streaming;
     os_unfair_lock_unlock(&gate);
     return [viewers.firstObject next:device viewers:viewers finish:done];

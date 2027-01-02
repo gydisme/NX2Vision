@@ -336,7 +336,7 @@ final class PeerSignal {
   private var declining = false
 
   var url: URL {
-    URL(string: "https://gydisme.github.io/NX2Vision-remote-play/?v=5#\(id).\(secret)")!
+    URL(string: "https://gydisme.github.io/NX2Vision-remote-play/v6/#\(id).\(secret)")!
   }
 
   private func receive(_ ws: URLSessionWebSocketTask) async throws -> [String: Any] {

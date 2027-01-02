@@ -11,6 +11,7 @@ import WebKit
   var peer: RoomPeer!
   var gotInput = false
   let measure = CommandLine.arguments.contains("--fps")
+  let pcm = CommandLine.arguments.contains("--pcm")
   var gotAudio = false
   var gotTouch = false
   var gotChat = false
@@ -46,9 +47,10 @@ import WebKit
       Object.defineProperty(document, 'hidden', {get:()=>false});
       window.requestAnimationFrame=fn=>setTimeout(fn,20);
       window.cancelAnimationFrame=id=>clearTimeout(id);
+      if(\(pcm))Object.defineProperty(window,'AudioDecoder',{value:undefined});
       function log(t){webkit.messageHandlers.test.postMessage(t)}
       window.onerror=m=>log('error '+m);
-      log('gamepads '+typeof navigator.getGamepads+' rtc '+typeof RTCPeerConnection);
+      log('AudioDecoder '+typeof AudioDecoder+' gamepads '+typeof navigator.getGamepads+' rtc '+typeof RTCPeerConnection);
       const cloudTest=\(cloud);
       setTimeout(()=>{
         const field=document.getElementById('startName');
@@ -60,9 +62,14 @@ import WebKit
       setInterval(()=>{
         if(!testStarted && typeof channel!=='undefined' && channel?.readyState==='open'){
           testStarted=true;
-          channel.addEventListener('message',function check(e){
-            if(e.data.byteLength===962){log('PCM 960');channel.removeEventListener('message',check)}
-          });
+          const playOriginal=playBlock;
+          const decodedRates=new Set();
+          playBlock=(n,b)=>{
+            playOriginal(n,b);
+            if(!decodedRates.has(b.sampleRate)&&b.getChannelData(0).some(x=>Math.abs(x)>0.01)){
+              decodedRates.add(b.sampleRate);log(b.sampleRate===48000?'Opus decoded':'PCM decoded');
+            }
+          };
           const g={index:0, mapping:'standard', connected:true, buttons:[{pressed:true}], axes:[.5,-.75,0,0]};
           const side={...g,index:2,id:'Joy-Con (L) Gamepad',mapping:'',axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false}))};
           const unknown={...side,index:1,id:'Unmapped controller'};
@@ -118,13 +125,27 @@ import WebKit
             receiveRoom({...snapshot,room:revision+1,device:11,name:'Player 12',occupancy:'12/12',slots:[0,0,0,0,0]});
             check(hideTouch&&pad.hidden&&!keyboardMask&&!touch[0]&&!keyEvent('keydown','ArrowLeft')&&
               !$('screen').hidden&&$('mode').disabled&&$('status').textContent.includes('Player 12')&&$('count').textContent==='12/12','spectator release');
-            check([...$('stream').options].slice(1).map(o=>o.text).join(',')==='480p,540p,720p','guest selects resolution only');
+            check([...$('stream').options].map(o=>o.value).join(',')==='0,2','only video or controls');
             const indicator=$('hostEditing');
             const bounds=id=>$(id).getBoundingClientRect();
+            // WebKit can suspend transitions in the offscreen test window.
+            // Check the resting position after the spectator layout has settled.
+            talk.getAnimations().forEach(animation=>animation.finish());
             const plus=document.querySelector('[data-index="10"]').getBoundingClientRect();
             check(bounds('talk').top>=bounds('menu').bottom&&bounds('count').top>=plus.bottom,'menu and count spacing');
             receiveRoom({...room,room:revision+1,paused:true,editingControls:false});
             check(indicator.hidden,'background pause is not panel editing');
+            lastSignal=performance.now()-5000;measurePlayback();
+            check(!indicator.hidden&&paused(),'missed host pause');
+            receiveRoom(room);
+            check(indicator.hidden&&!missingHost,'same revision heartbeat resumes');
+            receiveRoom({...room,room:revision+1,away:true});
+            check(!indicator.hidden&&paused()&&!videoWanted(),'background notice');
+            receiveRoom({...room,room:revision+1,away:false,waiting:true,pin:'Meet at six',preset:0,fps:30});
+            check(!indicator.hidden&&paused()&&!videoWanted()&&$('pin').textContent.includes('Meet at six'),'library');
+            receiveRoom({...room,room:revision+1,waiting:false,preset:1,fps:24});
+            check(feed.textContent.includes('720p · 24 fps')&&feed.querySelector('time'),'host events');
+            log('PASS: host away, library, pin, timestamps and settings');
             receiveRoom({...room,room:revision+1,stream:2,editingControls:true});
             check(!indicator.hidden&&!$('badge').hidden&&indicator.offsetHeight>0&&
               getComputedStyle(indicator).pointerEvents==='none','spectator and controller only');
@@ -133,11 +154,39 @@ import WebKit
             check(!indicator.hidden,'ignore old state');
             receiveRoom({...room,room:revision+1,stream:snapshot.stream,paused:false,editingControls:false});
             check(indicator.hidden,'panel closed');
+            placeTalk([bounds('menu').left+16,bounds('menu').top+16]);
+            const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+            talk.getAnimations().forEach(a=>a.finish());
+            check(!overlaps(bounds('talk'),bounds('menu')),'snap off gear');
+            localStorage.removeItem('nx.talk.'+(viewport[0]>viewport[1]?'wide':'tall'));placeTalk();
             $('talk').click();
             check(!$('social').hidden&&document.activeElement===composer&&!keyEvent('keydown','KeyW')&&!touch[0],'chat focus and keyboard isolation');
+            check(!$('pin').hidden,'pin visible in chat');
+            $('chatGear').click();
+            check(!$('identity').hidden,'rename from chat');
+            const saved=[showOverlay.checked,overlaySize.selectedIndex,corner.selectedIndex];
+            showOverlay.checked=false;applyOverlay(true);
+            check(!options.hidden&&toasts.hidden&&corner.disabled,'chat display off');
+            showOverlay.checked=true;corner.selectedIndex=3;overlaySize.selectedIndex=2;applyOverlay(true);
+            check(toasts.matches('.bottom.right')&&JSON.parse(localStorage.getItem(overlayKey)).size===2,'overlay saved');
+            [showOverlay.checked,overlaySize.selectedIndex,corner.selectedIndex]=saved;applyOverlay(true);
+            $('chatGear').click();
             $('switchSocial').click();
             check(!$('roster').hidden&&$('roster').textContent.includes('Player 1')&&$('roster').textContent.includes('P2'),'member list');
-            $('switchSocial').click();
+            $('chatTab').click();
+            g.connected=true;send(touch,true);
+            check(previous[7]!==0&&!previous[2],'physical pad remains live in chat');
+            g.connected=false;send(touch,true);
+            composer.value='draft';
+            composer.onkeydown({key:'Enter',keyCode:229});
+            check(composer.value==='draft','IME selection does not submit');
+            log('PASS: chat preserves controller and IME composition');
+            $('closeChat').click();$('talk').click();
+            check(composer.value==='draft'&&document.activeElement===composer,'draft restored');
+            $('chatGear').click();
+            preview.lastChild.click();
+            check(corner.selectedIndex===3&&preview.lastChild.getAttribute('aria-pressed')==='true','corner choice');
+            corner.selectedIndex=saved[2];applyOverlay(true);$('chatTab').click();
             composer.value='<b>test</b> 👋';
             composer.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
             check(!composer.value,'send text from spectator');
@@ -221,13 +270,13 @@ import WebKit
           }
           if(v.videoWidth===960&&!window.testQuality&&performance.now()>\(measure ? 6200 : 0)){
             window.testQuality=true;
-            $('stream').value='3';$('stream').dispatchEvent(new Event('change'));
+            log('host height 480');
           }else if(v.videoHeight===480&&!window.test480){
             window.test480=true;
-            $('stream').value='1';$('stream').dispatchEvent(new Event('change'));
+            log('host height 720');
           }else if(v.videoWidth===1280&&window.testQuality&&!window.returnRequested){
             window.returnRequested=true;
-            $('stream').value='0';$('stream').dispatchEvent(new Event('change'));
+            log('host height 540');
           }
         }
         else if(typeof pc!=='undefined')log('status '+pc?.connectionState+' '+pc?.iceConnectionState+' '+channel?.readyState+' '+m.textContent);
@@ -278,14 +327,14 @@ import WebKit
       print("listener ready")
       Task { @MainActor in
         if Self.instance.cloud && CommandLine.arguments.contains("--preview") {
-          let dir = URL(fileURLWithPath: "../NX2Vision-remote-play")
+          let dir = URL(fileURLWithPath: "../NX2Vision-remote-play/v6")
           let js = try! String(contentsOf:dir.appendingPathComponent("join.js"), encoding:.utf8)
           let html = try! String(contentsOf:dir.appendingPathComponent("index.html"), encoding:.utf8)
           let source = js.replacingOccurrences(of:"location.hash.slice(1)",with:"'" + url.fragment! + "'")
             .replacingOccurrences(of:"if (invite) history.replaceState",with:"if (false) history.replaceState")
           Self.instance.browser.configuration.userContentController.addUserScript(
             WKUserScript(source:source,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
-          let preview = html.replacingOccurrences(of:"<script defer src=\"join.js?v=5\"></script>",with:"")
+          let preview = html.replacingOccurrences(of:"<script defer src=\"join.js\"></script>",with:"")
           Self.instance.browser.loadHTMLString(preview,baseURL:url)
           return
         }
@@ -325,14 +374,13 @@ import WebKit
           }
           var pad = DeviceInput()
           if pad.receive(data, now: 0) {
-            if let height = [0:540,1:720,3:480][pad.requested] {
-              Self.instance.peer.configureHeight(Int32(height), fps:30)
-            }
+            precondition([0,2,255].contains(pad.requested))
             if pad.pads[1].has(.b), pad.pads[1].left.y > 0.7, pad.pads[2].has(.a) { Self.instance.gotInput = true }
             if pad.pads[0].has(.a) { Self.instance.gotTouch = true }
           }
         }
       }
+      print("WebKit H265 offer",sdp.contains("H265/90000"))
       p.answer(sdp) { response in
         print(
           "answer", response != nil, "ICE candidates",
@@ -346,6 +394,7 @@ import WebKit
       for i in 0..<(measure ? 1000 : 1500) {
         try! await Task.sleep(for: .milliseconds(measure ? 15 : 40))
         if let peer, peer.connected {
+          if i % 25 == 0 { RoomUsePeer(peer); peer.sampleStream(); print(peer.streamMetrics) }
           if i % 10 == 0 {
             let control: [String:Any] = ["room": nickname.sequence+1, "device":1,
               "slots":[2,3,4,0,0], "stream":0, "fps":30, "tv":false, "paused":false,
@@ -354,7 +403,7 @@ import WebKit
             peer.sendControl(try! JSONSerialization.data(withJSONObject:control))
           }
           self.picture()
-          if !measure || i%4 != 0 { peer.sendAudio(Data(count: 960)) }
+          if !measure || i%4 != 0 { peer.sendAudio((0..<480).map { Int16(3000 * sin(Double($0) * .pi / 24)) }.withUnsafeBytes { Data($0) }) }
         }
         if gotPanel && gotChat && got480 && gotAudio && gotVideo && gotReturn && gotInput && gotReplay && gotTouch {
           let status = try! await browser.evaluateJavaScript(
@@ -363,8 +412,19 @@ import WebKit
           if (status as? String)?.contains("觸控 P2") == true {
             if cloud { print("PASS: PeerServer, authenticated restart, guest route report", peer.pathReport) }
             print(
-              "PASS: WebKit, H.264 960x540 -> 480p -> 1280x720 -> 960x540, PCM packet, two simulated gamepads, disconnect and touch")
+              "PASS: WebKit, H.264 960x540 -> 480p -> 1280x720 -> 960x540, audio packet, two simulated gamepads, disconnect and touch")
             if let dest = ProcessInfo.processInfo.environment["NX_TEST_SNAPSHOT"] {
+              if let tab = ProcessInfo.processInfo.environment["NX_TEST_CHAT"] {
+                let script = """
+                  feed.replaceChildren();
+                  addLine('Mika','Ready for the next round?',false,0xffbc73);
+                  addLine('Player 1','Sure, give me a second!',false,0x71f0cf);
+                  addLine('Alex','I’ll watch this round.',false,0xff91bc);
+                  showSocial(\(tab == "members"),\(tab == "settings"));
+                  """
+                _ = try! await browser.evaluateJavaScript(script)
+                try? await Task.sleep(for:.milliseconds(300))
+              }
               let image = try! await browser.takeSnapshot(configuration:nil)
               let data = NSBitmapImageRep(data:image.tiffRepresentation!)!.representation(using:.png,properties:[:])!
               try! data.write(to:URL(fileURLWithPath:dest))
@@ -373,7 +433,7 @@ import WebKit
           }
         }
       }
-      print("TIMEOUT", gotInput, gotVideo, gotReplay, gotTouch)
+      print("TIMEOUT input/video/replay/touch/chat/audio/return", gotInput, gotVideo, gotReplay, gotTouch, gotChat, gotAudio, gotReturn)
       finish(1)
     }
   }
@@ -403,12 +463,15 @@ import WebKit
     guard let str = message.body as? String, str != previous else { return }
     print(str.prefix(125))
     previous = str
+    if str.hasPrefix("host height "), let h = Int32(str.dropFirst(12)), [480,540,720].contains(h) {
+      peer.configureHeight(h, fps:30)
+    }
     if str.hasPrefix("video ") && str.hasSuffix("x480") { got480 = true }
     if str == "video 960x540" { gotFast = true; gotReturn = gotVideo }
     if gotFast && str == "video 1280x720" { gotVideo = true }
     if str == "PASS: persistent panel indicator" { gotPanel = true }
     if str == "PASS: chat faded" { gotChat = true }
-    if str == "PCM 960" { gotAudio=true }
+    if str == (pcm ? "PCM decoded" : "Opus decoded") { gotAudio=true }
     if str.hasPrefix("replay ") { precondition(str == "replay 403"); gotReplay = true }
   }
 }

@@ -1,5 +1,25 @@
 # Changelog
 
+## NX2Vision 0.5.0
+
+**Keep the room open between games on iPhone, iPad and Apple Vision Pro.**
+
+- Return to the library with the same guests, seats, chat and pinned announcement. Game media and controller input pause. Starting the next game shares it automatically. Choose **End room** in the library to disconnect everyone.
+- Show a waiting message when the host steps away. Extended background sessions can still disconnect.
+- Pin a host announcement. Add timestamps, seat changes and stream settings to chat. Edit your display name from Members or chat settings.
+- Move the floating chat button on phones, tablets and the web. Set message visibility, text size and position for each screen.
+- Move resolution and frame rate to the host. Start at 540p and 30 fps. Guests can opt out of game media.
+- Reuse compatible H.264 frames across viewers. Add per-viewer adaptation, stream diagnostics and Opus audio with PCM fallback.
+- Use the [versioned v6 invitation page](https://github.com/gydisme/NX2Vision-remote-play/releases/tag/v6.0.1). Earlier invitation pages remain available.
+- Apply [NX2Apple #2022](https://github.com/LNPANDY/NX2Apple/pull/2022) when generating a project from the affected iOS shell to prevent a crash when a second game starts.
+
+<p>
+<img src="media/room-preview/host-chat.png" width="330" alt="Pinned message and settings change">
+<img src="media/room-preview/en-settings.png" width="330" alt="Nickname, size and placement controls">
+</p>
+
+[Source kit and test results](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.5.0) · [More screenshots](README.md#new-in-050)
+
 ## NX2Vision 0.4.0
 
 - Share one reusable link from iPhone, iPad or Apple Vision Pro. Guests can join through a direct WebRTC connection across networks or use a local Wi-Fi invitation.

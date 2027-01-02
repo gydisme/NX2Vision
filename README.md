@@ -1,7 +1,7 @@
 **English** · [繁體中文](README.zh-TW.md)
 
 <p align="center">
-  <img src="media/nx2vision-0.4.0/room.svg" width="100%" alt="NX2Vision 0.4.0 · One link. One room. Host on iPhone, iPad or Apple Vision Pro.">
+  <img src="media/nx2vision-0.5.0/room.svg" width="100%" alt="NX2Vision 0.5.0 · New game. Same room. Host on iPhone, iPad or Apple Vision Pro.">
 </p>
 
 <p align="center">
@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0"><b>Get the 0.4.0 source kit</b></a> &nbsp; · &nbsp;
+  <a href="https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.5.0"><b>Get the 0.5.0 source kit</b></a> &nbsp; · &nbsp;
   <a href="#play-together">Quick start</a> &nbsp; · &nbsp;
   <a href="#controllers--displays">See the controls</a> &nbsp; · &nbsp;
-  <a href="#room-preview">Room preview</a>
+  <a href="#new-in-050">New in 0.5.0</a>
 </p>
 
 # NX2Vision
@@ -28,13 +28,13 @@ I had one Vision Pro and a friend sitting next to me. I could hand them a contro
 
 **12 people in the room** means one host and up to 11 guest connections. **Eight player seats** are shared by all controllers. Each game sets its own player limit. One phone can supply more than one controller.
 
-[What's new in 0.4.0](CHANGELOG.md#nx2vision-040) · [Build for iPhone or iPad](sources/PhoneRoom/README.md) · [Build for Vision Pro](#build-on-your-mac)
+[What's new in 0.5.0](CHANGELOG.md#nx2vision-050) · [Build for iPhone or iPad](sources/PhoneRoom/README.md) · [Build for Vision Pro](#build-on-your-mac)
 
 > **Free MIT source preview by [@gydisme](https://github.com/gydisme).** Only the host needs a local build. Guests join in a browser. This hobby project includes no games or ready-to-install app. I may fix bugs, but I can't promise updates or individual support. The NX2Apple team is welcome to integrate the changes under the MIT license.
 
-## Room preview
+## New in 0.5.0
 
-> **Version guide** · These screenshots use a preview host with the [Remote Play v6.0.1 launcher](https://github.com/gydisme/NX2Vision-remote-play/releases/tag/v6.0.1). The [0.4.0 source kit](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) has the earlier controls described below. The host supplies these features. The examples use simulated members in the iPad simulator and WebKit, with a plain test background.
+**Quit a game without closing the room.** The [0.5.0 host](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.5.0) works with the [v6.0.1 invitation page](https://github.com/gydisme/NX2Vision-remote-play/releases/tag/v6.0.1). Install a new host build to get these controls. Guests use the full link from the host. The screenshots show simulated players in the iPad simulator and WebKit on a plain test background.
 
 **Who plays next?** Rin pins “Alex plays next round.” Mika finishes the round on P2, Leo keeps both controllers, and Alex can watch until Rin moves a controller into P2.
 
@@ -62,7 +62,7 @@ Type an announcement and tap the **pin** next to Send. Late arrivals see the cur
 
 <img src="media/room-preview/en-waiting.png" width="710" alt="The guest sees Host is switching games while the host picks another title">
 
-With the preview host, **Quit** returns to the library and keeps the group, seats and announcement together. Game video, sound and controls pause while the host browses. **The next game is shared automatically.** To finish instead, use the people button in the library and choose **End room**. Switching away from the app can interrupt the connection. Keep the host in the foreground.
+**Quit** returns to the library and keeps the group, seats and announcement together. Game video, sound and controls pause while the host browses. **The next game is shared automatically.** To finish instead, choose **End room** in the library, under the people button on iPhone and iPad. Switching away from the app can interrupt the connection. Keep the host in the foreground.
 
 The host sets resolution and frame rate. Guests choose **With video** or **Controller only** when video is available. If a connection repeatedly stalls, the browser can adjust its playback buffer. This can add a little delay.
 
@@ -72,14 +72,14 @@ Press a button to light up its row. Drag the controller to P1–P8 or tap the ro
 
 | Four seats · two Joy-Con together | Five seats · one Joy-Con each |
 | :---: | :---: |
-| <img src="media/nx2vision-0.4.0/paired.png" width="360" alt="Mika plays on touch, the host pairs two Joy-Con, Leo supplies two gamepads and Alex watches."> | <img src="media/nx2vision-0.4.0/split.png" width="360" alt="The same iPad supplies separate left and right Joy-Con for P1 and P2. Mika moves to P3 and Leo's gamepads occupy P4 and P5."> |
-| Mika watches the TV and uses touch for P1. The host plays P2 with both Joy-Con. Leo's phone supplies two gamepads for P3 and P4. | The same iPad now supplies two separate Joy-Con for P1 and P2. Mika and Leo's controllers move over. Alex stays on Standby and watches at 480p. |
+| <img src="media/room-preview/host-paired.png" width="360" alt="Mika plays on touch, the host pairs two Joy-Con, Leo supplies two gamepads and Alex watches."> | <img src="media/room-preview/host-split.png" width="360" alt="The same iPad supplies separate left and right Joy-Con for P1 and P2. Mika moves to P3 and Leo's gamepads occupy P4 and P5."> |
+| Mika watches the TV and uses touch for P1. The host plays P2 with both Joy-Con. Leo's phone supplies two gamepads for P3 and P4. | The same iPad now supplies two separate Joy-Con for P1 and P2. Mika and Leo's controllers move over. Alex watches without a seat. The host has lowered the frame rate to 24 fps. |
 
-*The 0.4.0 iPad panel with simulated connections. The counter reads 4/12 in both examples because it counts the host and three guest devices.*
+*The 0.5.0 iPad panel with simulated connections. The counter reads 4/12 in both examples because it counts the host and three guest devices.*
 
 ## Play together
 
-These steps apply to the published 0.4.0 source kit. Quitting a game on this version ends the room.
+**Upgrading from 0.4.0?** Rebuild the host with the [new source kit](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.5.0). Existing invitations still use their original launcher. Only a room on the new host stays open between games.
 
 1. **Start a local multiplayer game.** Keep the host in the foreground. On iPhone or iPad, open the in-game gear and choose **Invite a friend**. On Vision Pro, use the gear above the window and choose the **AirDrop** invitation. Connect a physical controller to play locally on Vision Pro.
 2. **Share one private link.** Send it by AirDrop or Messages. Guests open it in Safari, pick a name or keep the default and tap **Join game**. The link works again when a space opens. **Stop sharing** closes admission while connected guests stay. Ending the game closes the room.
@@ -105,15 +105,15 @@ Connect Joy-Con to the host and open **Controllers & Displays**. Press a button 
 - **Shoulder buttons.** A single sideways controller may expose only SL and SR. In vertical grip or an app-paired set, the panel shows when SL substitutes for L or R and SR for ZL or ZR. A system pair uses its own triggers.
 - **Motion.** A green waveform indicates motion input. If the host reports no gyroscope, changing grip cannot enable it. In our iPhone tests, the system pair exposed R and ZR but no motion data. Safari gamepads send buttons and sticks only.
 
-## Stream settings in 0.4.0
+## Stream settings
 
 | Host setting | Choices | When to use it |
 | --- | --- | --- |
-| Global mode | **Unrestricted** by default | Each guest chooses independently. New video guests start at **540p**. |
-| Global override | Controller only · 480p · 540p · 720p | Lock all guests to one setting. Controller only skips both video and audio. Returning to Unrestricted restores individual choices. |
+| Host resolution | 480p · **540p** · 720p · Controller only | The host sets the ceiling for all video. Controller only turns off game video and audio for the room. |
+| Guest preference | With video · Controller only | Each guest can skip game video and audio when watching a shared TV. Guests cannot override the host’s ceiling. |
 | Stream frame rate | 15 · 24 · **30** · 60 fps | One target for the whole room, controlled by the host. The default is 30 fps. |
 
-For several remote viewers on a mobile uplink, try **480p at 24 fps**. Multiple remote video streams share a bitrate budget. Compression can soften detail. Guests watching the same TV can choose **Controller only** to save bandwidth. Hosting 11 guests does not guarantee 11 smooth video feeds.
+For several remote viewers on a mobile uplink, try **480p at 24 fps**. Matching streams can reuse H.264 frames. Each viewer still uses upload bandwidth. Opus reduces audio traffic on compatible devices, with PCM as a fallback. Guests watching the same TV can choose **Controller only** to save bandwidth. Hosting 11 guests does not guarantee 11 smooth video feeds.
 
 ## How connections work
 
@@ -150,10 +150,10 @@ In Xcode, select your own signing team and paired headset. The generated bundle 
 ## What has been tested
 
 - Based on [NX2Apple 1.5.9](https://github.com/LNPANDY/NX2Apple/commit/8d13f1071af87a2a6fd60fc5b91427953b451b43). The local test setup used NX2Apple for Mac 1.5.5, Xcode 27.3 and a matching installed engine. The deployment target is visionOS 26. Other combinations may need changes.
-- Earlier builds ran on an M2 Vision Pro, iPhone and iPad mini. The 0.4.0 iPhone build was installed and launched. Tests simulated 11 guest connections and covered standby swaps, stream settings, chat, and WebKit video, audio and controller input.
+- Earlier builds ran on an M2 Vision Pro, iPhone and iPad mini. Tests of 0.5.0 covered 50 game changes with 11 simulated guests, WebKit input, chat and three simultaneous video receivers. A Mac regression test reproduced a crash when restoring an older iOS shell and passed with the [upstream fix](https://github.com/LNPANDY/NX2Apple/pull/2022). Switching real games still needs on-device confirmation.
 - Full rooms on physical devices, eight people playing together and independent motion in a real Joy-Con game still need hardware testing. No frame rate or latency is guaranteed.
 
-Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
+Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. For the three-viewer test, add `--shared`. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
 
 ## Credits and scope
 

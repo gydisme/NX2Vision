@@ -60,7 +60,8 @@ final class Guest: Identifiable {
   let peer: RoomPeer
   let source: String?
   var pathReport = 0
-  var mode: StreamMode
+  var metrics: [String] = []
+  var controllerOnly = false
   var ready = false
   var name = GuestName()
   var displayName: String { name.display(for: id) }
@@ -69,11 +70,10 @@ final class Guest: Identifiable {
   @ObservationIgnored var revision = 0
   @ObservationIgnored var lastSync = -Double.infinity
 
-  init(id: Int, mode: StreamMode, time: TimeInterval, page: Data? = nil, source: String? = nil) {
+  init(id: Int, time: TimeInterval, page: Data? = nil, source: String? = nil) {
     self.source = source
     peer = RoomPeer(controllerPage: page)
     self.id = id
-    self.mode = mode
     self.lastSeen = time
   }
 }
@@ -95,6 +95,7 @@ struct RoomLine: Identifiable {
   let authorRGB: Int?
   let author: String
   let text: String
+  let date = Date()
   let time = ProcessInfo.processInfo.systemUptime
 }
 
@@ -104,6 +105,45 @@ final class Room {
   private(set) var guests = [Guest]()
   private(set) var map = SeatMap()
   private(set) var chat: [RoomLine] = []
+  var chatDraft = ""
+  private(set) var announcement = ""
+  private(set) var hostName = UserDefaults.standard.string(forKey:"room.hostName") ?? "Player 1"
+  private(set) var waiting = false
+  @ObservationIgnored private var enumerateUntil: TimeInterval = 0
+  @ObservationIgnored private var mapPending = false
+
+  func renameHost(_ raw: String) {
+    let name = GuestName.cleanName(raw)
+    guard name.utf16.count <= 20, name.utf8.count <= 64 else { return }
+    let next = name.isEmpty ? "Player 1" : name
+    guard next != hostName else { return }
+    if connected { appendLine(hostName, "→ " + next) }
+    hostName = next
+    UserDefaults.standard.set(next,forKey:"room.hostName")
+    broadcastState()
+  }
+
+  func pin(_ raw: String) {
+    let value = GuestName.cleanName(raw)
+    guard value.utf16.count <= 160, announcement != value else { return }
+    announcement = value
+    appendLine("📌",value.isEmpty ? roomText("Unpinned",vision:"已取消釘選") : value)
+    broadcastState()
+  }
+
+  private func broadcastState() {
+    for guest in guests { sync(guest,changed:true) }
+  }
+
+  private var streamDescription: String {
+    globalMode == .controller ? roomText("Controller only",vision:"純手把") :
+      "\(globalMode.height)p · \(streamRate.rawValue) fps"
+  }
+  private func streamChanged() {
+    if connected { appendLine("⚙",streamDescription) }
+    streams()
+    broadcastState()
+  }
   var chatVisible = false { didSet { if chatVisible { unread = false } } }
   private(set) var unread = false
 
@@ -111,15 +151,17 @@ final class Room {
     let ids = [0] + guests.filter(\.ready).map(\.id)
     return ids.map { id in
       let seats = map.seats.indices.filter { i in map.seats[i].map(SeatMap.device) == id }
-      let name = guests.first { $0.id == id }?.displayName ?? "Player 1"
+      let name = guests.first { $0.id == id }?.displayName ?? hostName
       return RoomMember(id:id, name:name, seats:seats.map { $0 + 1 })
     }
   }
 
   // Each device owns its short-lived feed. Joining never replays old lines.
-  private func appendLine(_ author: String, _ text: String, color: Int? = nil) {
-    chat.append(RoomLine(authorRGB:color, author:author, text:text))
+  @discardableResult private func appendLine(_ author: String, _ text: String, color: Int? = nil) -> RoomLine {
+    let line = RoomLine(authorRGB:color, author:author, text:text)
+    chat.append(line)
     if chat.count > 40 { chat.removeFirst(chat.count - 40) }
+    return line
   }
 
   func say(_ raw: String, from guest: Guest? = nil) {
@@ -129,10 +171,11 @@ final class Room {
       ($0 == "\u{200D}" || !CharacterSet.controlCharacters.contains($0)) }
     let text = String(safe).trimmingCharacters(in:.whitespacesAndNewlines)
     guard !text.isEmpty else { return }
-    let author = guest?.displayName ?? "Player 1"
+    let author = guest?.displayName ?? hostName
     let color = RoomLine.palette[guest?.id ?? 0]
-    guard let data = try? JSONSerialization.data(withJSONObject: [author,text,color] as [Any]) else { return }
-    appendLine(author,text,color:color)
+    let line = appendLine(author,text,color:color)
+    let message: [Any] = [author,text,color,Int64(line.date.timeIntervalSince1970 * 1000)]
+    guard let data = try? JSONSerialization.data(withJSONObject:message) else { return }
     if guest != nil && !chatVisible { unread = true }
     for member in guests where member.ready { member.peer.sendChat(data) }
   }
@@ -167,7 +210,42 @@ final class Room {
     #endif
   }
 
-  var active = true { didSet { if active != oldValue { apply() } } }
+  var active = true {
+    didSet {
+      guard active != oldValue else { return }
+      if active {
+        // Do not charge a suspended host's elapsed time against its guests.
+        for guest in guests where guest.ready { guest.lastSeen = now; guest.input.resync() }
+      }
+      for guest in guests { guest.input.expire(.infinity) }
+      apply()
+      streams()
+    }
+  }
+
+  // Retain only room state and transports while the game framework is detached.
+  func enterLibrary() {
+    guard connected || open || !guests.isEmpty else { close(); return }
+    waiting = true
+    GameStream(nil)
+    _ = GameSeat(0,0,0,0,0,0)
+    for guest in guests { guest.input.expire(.infinity) }
+    editing = false
+    broadcastState()
+  }
+
+  func resumeGame() {
+    guard waiting else { return }
+    waiting = false
+    enumerateUntil = now + 1.5
+    for guest in guests {
+      guest.peer.reloadGameLayout()
+      guest.input.resync()
+    }
+    scan()
+    apply()
+    streams()
+  }
   var editing = false { didSet { if editing != oldValue { apply() } } }
   private(set) var mirror = false {
     didSet {
@@ -228,40 +306,46 @@ final class Room {
 
   func move(_ id: Int, to seat: Int?) {
     guard map.sources.contains(id) else { return }
+    let before = members
     map.move(id, to: seat)
+    if connected {
+      for member in members where before.first(where:{ $0.id == member.id })?.seats != member.seats {
+        appendLine("↔",member.name + " → " + (member.seats.isEmpty ? roomText("Watching",vision:"旁觀") : member.position))
+      }
+    }
     apply()
   }
 
   var streamRate = StreamRate.fps30 {
     didSet {
       guard oldValue != streamRate else { return }
-      streams()
-      for guest in guests { sync(guest, changed:true) }
+      streamChanged()
     }
   }
 
-  var globalMode: StreamMode? {
+  var globalMode: StreamMode = .p540 {
     didSet {
       guard globalMode != oldValue else { return }
-      streams()
-      for guest in guests { sync(guest, changed: true) }
+      streamChanged()
     }
   }
 
-  func effectiveMode(_ guest: Guest) -> StreamMode { globalMode ?? guest.mode }
+  func effectiveMode(_ guest: Guest) -> StreamMode { guest.controllerOnly ? .controller : globalMode }
 
   func mode(_ raw: Int, for guest: Guest) {
-    guard globalMode == nil, let mode = StreamMode(rawValue: raw), mode != guest.mode else { return }
-    guest.mode = mode
+    // Guests can opt out of media, never negotiate a resolution.
+    guard globalMode != .controller, raw == 0 || raw == 2, guest.controllerOnly != (raw == 2) else { return }
+    guest.controllerOnly = raw == 2
     streams()
     sync(guest, changed: true)
   }
 
   private var viewers: [Guest] {
-    guests.filter { $0.ready && effectiveMode($0) != .controller }
+    active && !waiting ? guests.filter { $0.ready && effectiveMode($0) != .controller } : []
   }
 
   private func streams() {
+    guard !waiting else { return }
     let watching = viewers
     for guest in watching { guest.peer.configureHeight(effectiveMode(guest).height, fps:streamRate.rawValue) }
     GameStream(watching.map(\.peer))
@@ -342,6 +426,10 @@ final class Room {
         }
       }
     }
+    // The new game enumerates controllers asynchronously. Keep old seats
+    // briefly while waiting for matching devices, then honor real removals.
+    if now < enumerateUntil && names.keys.contains(where:{ local[$0] == nil }) { return }
+    enumerateUntil = 0
     for (id, time) in lastMotion where now-time > 0.65 || local[id] == nil {
       motion.remove(id)
       lastMotion[id] = nil
@@ -358,7 +446,8 @@ final class Room {
 
   private func apply() {
     guard timer != nil else { return }
-    _ = sendMap()
+    guard !waiting else { broadcastState(); return }
+    mapPending = sendMap() == 0
     unsupported = Set(map.seats.indices.filter { map.seats[$0] != nil && GameSeat(Int32(31+$0),0,0,0,0,0) == 0 })
     for guest in guests {
       guest.input.expire(now)
@@ -374,10 +463,11 @@ final class Room {
     guest.lastSync = now
     let slots = (0...4).map { (map.index(guest.id*10+$0) ?? -1) + 1 }
     let message: [String:Any] = ["room": guest.revision, "device": guest.id,
-      "members": members.map { [$0.id, $0.name, $0.seats] as [Any] },
+      "members": members.map { [$0.id, $0.name, $0.seats, RoomLine.palette[$0.id]] as [Any] },
+      "waiting": waiting, "away": !active && !editing, "pin": announcement, "preset": globalMode.rawValue,
       "occupancy": occupancy, "name": guest.displayName, "nameSeq": guest.name.sequence,
-      "fps": streamRate.rawValue, "slots": slots, "stream": effectiveMode(guest).rawValue, "locked": globalMode != nil,
-      "tv": mirror, "paused": editing || !active, "editingControls": editing,
+      "fps": streamRate.rawValue, "slots": slots, "stream": effectiveMode(guest).rawValue, "locked": globalMode == .controller,
+      "tv": mirror, "paused": waiting || editing || !active, "editingControls": editing,
       "touchStyle": map.style(guest.id*10).rawValue]
     if let data = try? JSONSerialization.data(withJSONObject: message) {
       guest.peer.sendControl(data)
@@ -468,9 +558,9 @@ final class Room {
       reply(nil)
       return
     }
-    let guest = Guest(id: id, mode: .p540, time: now, page: server?.controllerPage, source: source)
+    let guest = Guest(id: id, time: now, page: server?.controllerPage, source: source)
     #if os(iOS)
-    guest.peer.updateHostLayout(GameSeat(39,0,0,0,0,0))
+    if !waiting { guest.peer.updateHostLayout(GameSeat(39,0,0,0,0,0)) }
     #endif
     guests.append(guest)
     guest.peer.onChat = { [weak self, weak guest] data in
@@ -491,6 +581,11 @@ final class Room {
             if prior != guest.displayName { self.appendLine(prior, "→ " + guest.displayName) }
             for member in self.guests { self.sync(member, changed:true) }
           }
+          return
+        }
+        guard self.active && !self.waiting else {
+          // Resume resets the sequence so even a long pause cannot lock out a peer.
+          guest.lastSeen = time
           return
         }
         let old = guest.input
@@ -514,7 +609,7 @@ final class Room {
   }
 
   private func publish(_ guest: Guest) {
-    guard guest.ready && active && !editing else { return }
+    guard guest.ready && active && !editing && !waiting && !mapPending else { return }
     for (seat, source) in map.seats.enumerated() {
       guard let source else { continue }
       for (half,id) in [source,map.partners[source]].enumerated() {
@@ -529,11 +624,14 @@ final class Room {
     }
   }
 
+  @ObservationIgnored private var nextMetrics: TimeInterval = 0
   private func tick() {
     let t = now
-    if t >= nextScan {
+    guard active else { return }
+    if !waiting && t >= nextScan {
       nextScan = t + (editing ? 0.05 : 0.25)
       scan()
+      if mapPending { apply() }
       for (id, deadline) in deadlines where deadline <= t {
         flashes[id] = nil
         deadlines[id] = nil
@@ -563,10 +661,17 @@ final class Room {
       sync(guest)
     }
     let watching = viewers
+    if t >= nextMetrics {
+      nextMetrics = t + 1
+      for guest in watching {
+        guest.peer.sampleStream()
+        guest.metrics = guest.peer.streamMetrics
+      }
+    }
     if !watching.isEmpty {
       for _ in 0..<2 {
         guard let packet = GameAudio() else { break }
-        for guest in watching { guest.peer.sendAudio(packet) }
+        RoomSendAudio(watching.map(\.peer), packet)
       }
     }
   }
@@ -576,7 +681,7 @@ final class Room {
     guests.remove(at: index)
     if guest.ready {
       playChime(joining: false)
-      if !connected { chat.removeAll(); unread = false }
+      if !connected { chat.removeAll(); chatDraft = ""; unread = false }
       appendLine("−", guest.displayName)
     }
     map.update(guest.id, inputs: [])
@@ -589,15 +694,19 @@ final class Room {
     cancelInvite()
     timer?.cancel()
     timer = nil
-    GameStream(nil)
-    _ = GameSeat(0,0,0,0,0,0)
+    if !waiting {
+      GameStream(nil)
+      _ = GameSeat(0,0,0,0,0,0)
+    }
     for guest in guests { guest.peer.close() }
     guests.removeAll()
     chime = nil
     chat.removeAll()
+    announcement = ""
+    chatDraft = ""
     unread = false
     chatVisible = false
-    globalMode = nil
+    globalMode = .p540
     streamRate = .fps30
     map = SeatMap()
     names.removeAll()
@@ -611,6 +720,9 @@ final class Room {
     deadlines.removeAll()
     unsupported.removeAll()
     editing = false
+    waiting = false
+    mapPending = false
+    enumerateUntil = 0
   }
 }
 

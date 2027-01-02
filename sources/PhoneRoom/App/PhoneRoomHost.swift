@@ -11,7 +11,13 @@ private func menuText(_ english: String) -> String {
 @MainActor @objc(PhoneRoomHost) final class PhoneRoomHost: NSObject {
   private static var current: PhoneRoomHost?
   private static let sectionID = UIMenu.Identifier("NX2Apple.PhoneRoom")
-  private let room = Room()
+  private let room: Room
+  private let lobby = UIButton(type:.system)
+  private init(room:Room) { self.room = room; super.init() }
+  private var geometry: NSKeyValueObservation?
+  private var fade: Task<Void,Never>?
+  private var dragOffset = CGPoint.zero
+  private weak var gameWindow: UIWindow?
   private weak var gear: UIButton?
   private let countLabel = UILabel()
   private let chatButton = UIButton(type:.system)
@@ -29,13 +35,19 @@ private func menuText(_ english: String) -> String {
   private var gearObservers: [NSObjectProtocol] = []
   private var joined = false
   private var guestCount = 0
+  private var announcedFailure = ""
   private var search: Task<Void, Never>?
 
   @objc(installIn:) static func install(in window: UIWindow) {
-    stop()
+    let previous = current?.room.waiting == true ? current?.room : nil
+    if previous != nil { current?.detach() } else { stop() }
+    current = nil
     guard let root = window.rootViewController, PhoneRoomReady(),
-          let game = dm_shell_active_game_id() else { return }
-    let host = PhoneRoomHost()
+          let game = dm_shell_active_game_id() else { previous?.close(); return }
+    let host = PhoneRoomHost(room:previous ?? Room())
+    host.gameWindow = window
+    host.room.resumeGame()
+    host.lastURL = host.room.invite
     current = host
     // The pad is created in viewDidAppear, sometimes after the shell callback.
     let name = "DmFw_\(String(cString: game))_DmMenuButton"
@@ -116,6 +128,7 @@ private func menuText(_ english: String) -> String {
       }
     ]
     observe()
+    refresh()
   }
 
   private func attachChat(to gear: UIButton) {
@@ -124,17 +137,20 @@ private func menuText(_ english: String) -> String {
     chatButton.backgroundColor = .black.withAlphaComponent(0.58)
     chatButton.tintColor = .white
     chatButton.layer.cornerRadius = 19
-    chatButton.translatesAutoresizingMaskIntoConstraints = false
-    chatButton.addAction(UIAction { [weak self] _ in self?.showChat() },for:.touchUpInside)
+    if chatButton.gestureRecognizers?.contains(where: { $0.name == "room.drag" }) != true {
+      let hold = UILongPressGestureRecognizer(target:self,action:#selector(dragChat(_:)))
+      hold.minimumPressDuration = 0.35
+      hold.name = "room.drag"
+      chatButton.addGestureRecognizer(hold)
+      chatButton.addAction(UIAction { [weak self] _ in self?.showChat() },for:.touchUpInside)
+    }
+    chatButton.bounds.size = CGSize(width:38,height:38)
     pad.addSubview(chatButton)
-    let below = chatButton.topAnchor.constraint(equalTo:gear.bottomAnchor,constant:11)
-    below.priority = .defaultHigh
-    NSLayoutConstraint.activate([
-      chatButton.centerXAnchor.constraint(equalTo:gear.centerXAnchor),
-      below, chatButton.bottomAnchor.constraint(lessThanOrEqualTo:pad.bottomAnchor,constant:-2),
-      chatButton.widthAnchor.constraint(equalToConstant:38),
-      chatButton.heightAnchor.constraint(equalToConstant:38)
-    ])
+    placeChat()
+    geometry = pad.layer.observe(\.bounds,options:[.new]) { [weak self] _,_ in
+      Task { @MainActor in self?.placeChat() }
+    }
+    wakeChat()
     let overlay = UIHostingController(rootView:RoomToasts(room:room))
     overlay.view.backgroundColor = .clear
     overlay.view.isUserInteractionEnabled = false
@@ -146,13 +162,99 @@ private func menuText(_ english: String) -> String {
     NSLayoutConstraint.activate([
       overlay.view.topAnchor.constraint(equalTo:area.topAnchor, constant:8),
       overlay.view.leadingAnchor.constraint(equalTo:area.leadingAnchor,constant:10),
-      overlay.view.widthAnchor.constraint(equalTo:area.widthAnchor,multiplier:0.39),
-      overlay.view.heightAnchor.constraint(equalToConstant:156)
+      overlay.view.trailingAnchor.constraint(equalTo:area.trailingAnchor,constant:-10),
+      overlay.view.bottomAnchor.constraint(equalTo:area.bottomAnchor,constant:-8)
     ])
     toastHost = overlay
   }
 
+  private func wakeChat() {
+    fade?.cancel()
+    chatButton.alpha = 1
+    fade = Task { [weak self] in
+      do { try await Task.sleep(for:.seconds(3)) } catch { return }
+      guard let self, !room.unread else { return }
+      UIView.animate(withDuration:0.35) { self.chatButton.alpha = 0.38 }
+    }
+  }
+
+  static func freePoint(_ target:CGPoint, in area:CGRect, avoiding blocks:[CGRect]) -> CGPoint {
+    func clamp(_ p:CGPoint) -> CGPoint {
+      CGPoint(x:max(area.minX,min(area.maxX,p.x)),y:max(area.minY,min(area.maxY,p.y)))
+    }
+    let p = clamp(target)
+    let xs = [p.x,area.minX,area.maxX] + blocks.flatMap { [$0.minX-1,$0.maxX+1] }
+    let ys = [p.y,area.minY,area.maxY] + blocks.flatMap { [$0.minY-1,$0.maxY+1] }
+    var best = p, distance = CGFloat.infinity
+    for x in xs where x >= area.minX && x <= area.maxX {
+      for y in ys where y >= area.minY && y <= area.maxY {
+        let q = CGPoint(x:x,y:y)
+        let d = hypot(x-p.x,y-p.y)
+        if d < distance && !blocks.contains(where:{ $0.contains(q) }) {
+          best = q; distance = d
+          if d == 0 { return best }
+        }
+      }
+    }
+    return best
+  }
+
+  private func placeChat(drop:CGPoint? = nil) {
+    guard let gear, let pad = chatButton.superview else { return }
+    let b = pad.bounds
+    let area = b.inset(by:pad.safeAreaInsets).insetBy(dx:22,dy:22)
+    guard area.width > 0, area.height > 0 else { return }
+    let key = b.width > b.height ? "chat.landscape" : "chat.portrait"
+    let defaults = UserDefaults.standard
+    var target = CGPoint(x:gear.frame.midX,y:gear.frame.maxY+31)
+    if let saved = defaults.array(forKey:key) as? [Double],saved.count == 2 {
+      target = CGPoint(x:saved[0]*b.width,y:saved[1]*b.height)
+    }
+    var blocks = [gear.frame.insetBy(dx:-24,dy:-24)]
+    for view in pad.subviews where view !== chatButton && !view.isHidden && view.alpha > 0.01 {
+      if view === countLabel || (view !== gear && view.frame.width < b.width*0.8) {
+        blocks.append(view.frame.insetBy(dx:-23,dy:-23))
+      }
+    }
+    if !countLabel.isHidden {
+      blocks.append(countLabel.convert(countLabel.bounds,to:pad).insetBy(dx:-21,dy:-21))
+    }
+    // DmGamepad draws the keys and sticks as paths, not individual UIViews.
+    for group in pad.layer.sublayers ?? [] where !group.isHidden && group.opacity > 0.01 {
+      for case let shape as CAShapeLayer in group.sublayers ?? [] where !shape.isHidden && shape.opacity > 0.01 {
+        guard let path = shape.path else { continue }
+        let rect = shape.convert(path.boundingBoxOfPath,to:pad.layer)
+        if !rect.isEmpty && rect.width < b.width * 0.75 { blocks.append(rect.insetBy(dx:-23,dy:-23)) }
+      }
+    }
+    let point = Self.freePoint(drop ?? target,in:area,avoiding:blocks)
+    if drop != nil {
+      defaults.set([Double(point.x/b.width),Double(point.y/b.height)],forKey:key)
+      UIView.animate(withDuration:0.22,delay:0,options:[.beginFromCurrentState,.allowUserInteraction]) {
+        self.chatButton.center = point
+      }
+    } else { chatButton.center = point }
+  }
+
+  @objc private func dragChat(_ gesture:UILongPressGestureRecognizer) {
+    guard let pad = chatButton.superview else { return }
+    let p = gesture.location(in:pad)
+    switch gesture.state {
+    case .began:
+      fade?.cancel()
+      chatButton.alpha = 1
+      dragOffset = CGPoint(x:chatButton.center.x-p.x,y:chatButton.center.y-p.y)
+      UISelectionFeedbackGenerator().selectionChanged()
+    case .changed: chatButton.center = CGPoint(x:p.x+dragOffset.x,y:p.y+dragOffset.y)
+    case .ended: placeChat(drop:chatButton.center); wakeChat()
+    case .cancelled,.failed: placeChat(); wakeChat()
+    default: break
+    }
+  }
+
   private func detachChat() {
+    geometry = nil
+    fade?.cancel()
     closeChat()
     chatButton.removeFromSuperview()
     toastHost?.willMove(toParent:nil)
@@ -165,7 +267,8 @@ private func menuText(_ english: String) -> String {
   // Keep chat in the existing game view hierarchy, including during typing.
   private func showChat(members: Bool = false) {
     guard chatHost == nil, room.connected || room.invite != nil,
-          let root = gear?.window?.rootViewController, root.presentedViewController == nil else { return }
+          let root = (gear?.window ?? lobby.window)?.rootViewController, root.presentedViewController == nil else { return }
+    wakeChat()
     let panel = UIHostingController(rootView:RoomChat(room:room,showMembers:members) { [weak self] in
       self?.closeChat()
     })
@@ -274,6 +377,11 @@ private func menuText(_ english: String) -> String {
   }
 
   private func refresh() {
+    if room.waiting {
+      if !room.open && room.guests.isEmpty { Self.stop(); return }
+      lobby.setTitle("  " + room.occupancy,for:.normal)
+      return
+    }
     guard let gear else { return }
     gear.tintColor = room.connected ? .systemGreen : room.open ? .systemBlue : originalTint
     countLabel.isHidden = room.invite == nil && !room.connected
@@ -282,6 +390,7 @@ private func menuText(_ english: String) -> String {
     if !room.connected && chatButton.superview != nil { detachChat() }
     chatButton.setImage(UIImage(systemName:room.unread ? "message.badge.fill" : "message.fill"),for:.normal)
     chatButton.tintColor = room.unread ? .systemMint : .white
+    if room.unread { wakeChat() }
     let status = room.status.isEmpty ? originalValue : room.status
     gear.accessibilityValue = countLabel.isHidden ? status :
       [status, room.occupancy].compactMap { $0 }.joined(separator: " · ")
@@ -300,9 +409,11 @@ private func menuText(_ english: String) -> String {
       lastURL = room.invite
       if let url = lastURL { share(url) } else { dismissShare() }
     }
-    if !room.open && !room.status.isEmpty && room.active {
+    if room.open || room.status.isEmpty { announcedFailure = "" }
+    if !room.open && !room.status.isEmpty && room.active && announcedFailure != room.status {
+      announcedFailure = room.status
       UIAccessibility.post(notification: .announcement, argument: room.status)
-      if let root = gear.window?.rootViewController, root.presentedViewController == nil {
+      if !room.connected, let root = gear.window?.rootViewController, root.presentedViewController == nil {
         let notice = UIAlertController(title: menuText("Multiplayer"), message: room.status, preferredStyle: .alert)
         notice.addAction(UIAlertAction(title: menuText("OK"), style: .default))
         root.present(notice, animated: true)
@@ -359,17 +470,55 @@ private func menuText(_ english: String) -> String {
     // The host still needs to return to the foreground to serve it.
     if current?.room.invite == nil { current?.room.cancelInvite() }
   }
+  @objc static func returnToLibrary() {
+    guard let host = current, let window = host.gameWindow,
+          host.room.connected || host.room.open else { stop(); return }
+    host.room.enterLibrary()
+    host.detach()
+    host.gear = nil
+    host.original = nil
+    host.manager = nil
+    let lobby = host.lobby
+    lobby.setImage(UIImage(systemName:"person.2.fill"),for:.normal)
+    lobby.backgroundColor = .secondarySystemBackground
+    lobby.layer.cornerRadius = 20
+    lobby.showsMenuAsPrimaryAction = true
+    lobby.menu = UIMenu(children:[
+      UIAction(title:menuText("Chat"),image:UIImage(systemName:"message")) { [weak host] _ in
+        host?.showChat()
+      },
+      UIAction(title:menuText("End room"),attributes:.destructive) { [weak host] _ in
+        if current === host { stop() }
+      }
+    ])
+    lobby.translatesAutoresizingMaskIntoConstraints = false
+    window.addSubview(lobby)
+    NSLayoutConstraint.activate([
+      lobby.trailingAnchor.constraint(equalTo:window.safeAreaLayoutGuide.trailingAnchor,constant:-10),
+      lobby.bottomAnchor.constraint(equalTo:window.safeAreaLayoutGuide.bottomAnchor,constant:-8),
+      lobby.widthAnchor.constraint(greaterThanOrEqualToConstant:104),
+      lobby.heightAnchor.constraint(equalToConstant:44)
+    ])
+    host.refresh()
+  }
+
   @objc static func stop() {
     guard let host = current else { return }
     current = nil
-    host.search?.cancel()
-    for observer in host.gearObservers { NotificationCenter.default.removeObserver(observer) }
     host.room.close()
-    host.dismissShare()
-    host.detachChat()
-    host.countLabel.removeFromSuperview()
-    host.gear?.menu = host.original
-    host.gear?.tintColor = host.originalTint
-    host.gear?.accessibilityValue = host.originalValue
+    host.detach()
+  }
+
+  private func detach() {
+    search?.cancel()
+    for observer in gearObservers { NotificationCenter.default.removeObserver(observer) }
+    gearObservers.removeAll()
+    dismissShare()
+    detachChat()
+    lobby.removeFromSuperview()
+    countLabel.removeFromSuperview()
+    gear?.menu = original
+    gear?.tintColor = originalTint
+    gear?.accessibilityValue = originalValue
   }
 }
