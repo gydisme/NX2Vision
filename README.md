@@ -1,17 +1,19 @@
+**English** · [繁體中文](README.zh-TW.md)
+
 <p align="center">
   <img src="media/nx2vision-0.4.0/room.svg" width="100%" alt="NX2Vision 0.4.0 · One link. One room. Host on iPhone, iPad or Apple Vision Pro.">
 </p>
 
 <p align="center">
   <a href="https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ"><img src="media/nx2vision-0.4.0/support.svg" width="304" alt="Support @gydisme with a one-time PayPal tip"></a><br>
-  <strong><a href="https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ">Buy me a coffee · 請我喝杯咖啡</a></strong> · NT$100 or any amount · 單次自由贊助
+  <strong><a href="https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ">Buy me a coffee</a></strong> · One-time tip · NT$100 or any amount
 </p>
 
 <p align="center">
   <a href="https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0"><b>Get the 0.4.0 source kit</b></a> &nbsp; · &nbsp;
   <a href="#play-together">Quick start</a> &nbsp; · &nbsp;
   <a href="#controllers--displays">See the controls</a> &nbsp; · &nbsp;
-  <a href="#繁體中文">繁體中文</a>
+  <a href="#room-preview">Room preview</a>
 </p>
 
 # NX2Vision
@@ -30,6 +32,40 @@ I had one Vision Pro and a friend sitting next to me. I could hand them a contro
 
 > **Free MIT source preview by [@gydisme](https://github.com/gydisme).** Only the host needs a local build. Guests join in a browser. This hobby project includes no games or ready-to-install app. I may fix bugs, but I can't promise updates or individual support. The NX2Apple team is welcome to integrate the changes under the MIT license.
 
+## Room preview
+
+> **Version guide** · These screenshots use a preview host with the [Remote Play v6.0.1 launcher](https://github.com/gydisme/NX2Vision-remote-play/releases/tag/v6.0.1). The [0.4.0 source kit](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) has the earlier controls described below. The host supplies these features. The examples use simulated members in the iPad simulator and WebKit, with a plain test background.
+
+**Who plays next?** Rin pins “Alex plays next round.” Mika finishes the round on P2, Leo keeps both controllers, and Alex can watch until Rin moves a controller into P2.
+
+| Pin the next turn | Check who’s watching |
+| :---: | :---: |
+| <img src="media/room-preview/host-chat.png" width="364" alt="Host chat with a pinned announcement, timestamps and a change to 540p at 24 fps"> | <img src="media/room-preview/host-members.png" width="364" alt="Rin can edit the host name. Leo holds P3 and P4 while Alex watches."> |
+
+Type an announcement and tap the **pin** next to Send. Late arrivals see the current pin. New guests never receive the earlier chat. A timestamp appears beside each name, and the room reports changes to seats, resolution and frame rate.
+
+### Make room for your thumbs
+
+| Under the menu | Beside the face buttons |
+| :---: | :---: |
+| <img src="media/room-preview/en-controls.png" width="430" alt="Chat and room count below the menu"> | <img src="media/room-preview/en-moved.png" width="430" alt="Chat moved beside ABXY with the room counter"> |
+
+**Hold the speech bubble, drag and release.** The button and count move together, settle clear of controls and fade when idle. On Vision Pro the chat button stays in the window toolbar.
+
+| Members and seats | Name and floating messages |
+| :---: | :---: |
+| <img src="media/room-preview/en-members.png" width="364" alt="Mika is P2 and Alex is watching"> | <img src="media/room-preview/en-settings.png" width="364" alt="Name field, overlay switch, text size and four position choices"> |
+
+**Change your name** in Chat → Members or Chat → Settings. Choose **Save name**. The host and guests can each hide floating messages, adjust their size and choose a corner without affecting anyone else.
+
+### Same room, next game
+
+<img src="media/room-preview/en-waiting.png" width="710" alt="The guest sees Host is switching games while the host picks another title">
+
+With the preview host, **Quit** returns to the library and keeps the group, seats and announcement together. Game video, sound and controls pause while the host browses. **The next game is shared automatically.** To finish instead, use the people button in the library and choose **End room**. Switching away from the app can interrupt the connection. Keep the host in the foreground.
+
+The host sets resolution and frame rate. Guests choose **With video** or **Controller only** when video is available. If a connection repeatedly stalls, the browser can adjust its playback buffer. This can add a little delay.
+
 ## Controllers & Displays
 
 Press a button to light up its row. Drag the controller to P1–P8 or tap the row and then a seat. Drop one seated controller onto another seat to swap players. Move a controller to **Standby** to let someone else take over.
@@ -43,7 +79,9 @@ Press a button to light up its row. Drag the controller to P1–P8 or tap the ro
 
 ## Play together
 
-1. **Start a local multiplayer game.** Keep the host in the foreground. On iPhone or iPad, open the in-game gear and choose **Invite a friend**. On Vision Pro, use the gear above the window and choose **AirDrop 邀請**. Connect a physical controller to play locally on Vision Pro.
+These steps apply to the published 0.4.0 source kit. Quitting a game on this version ends the room.
+
+1. **Start a local multiplayer game.** Keep the host in the foreground. On iPhone or iPad, open the in-game gear and choose **Invite a friend**. On Vision Pro, use the gear above the window and choose the **AirDrop** invitation. Connect a physical controller to play locally on Vision Pro.
 2. **Share one private link.** Send it by AirDrop or Messages. Guests open it in Safari, pick a name or keep the default and tap **Join game**. The link works again when a space opens. **Stop sharing** closes admission while connected guests stay. Ending the game closes the room.
 3. **Pick the players.** Use **Controllers & Displays** to assign seats. Guests see a notice while the host adjusts controls. Close the panel to resume input. A spectator can watch without a touch overlay and take a seat later.
 4. **Chat without pausing the others.** Tap the speech bubble to type or check the member list. Names have distinct colors. Messages briefly appear over the picture and fade. A short chat history stays in memory for the session. New arrivals don't receive old messages.
@@ -67,7 +105,7 @@ Connect Joy-Con to the host and open **Controllers & Displays**. Press a button 
 - **Shoulder buttons.** A single sideways controller may expose only SL and SR. In vertical grip or an app-paired set, the panel shows when SL substitutes for L or R and SR for ZL or ZR. A system pair uses its own triggers.
 - **Motion.** A green waveform indicates motion input. If the host reports no gyroscope, changing grip cannot enable it. In our iPhone tests, the system pair exposed R and ZR but no motion data. Safari gamepads send buttons and sticks only.
 
-## Stream settings
+## Stream settings in 0.4.0
 
 | Host setting | Choices | When to use it |
 | --- | --- | --- |
@@ -89,7 +127,7 @@ The shared website loads the invitation. Each viewer then receives a separate st
 
 ## Build on your Mac
 
-This is a developer preview. There is no ready-to-install app or game download. The interface is mainly in Traditional Chinese. The visionOS host and shared transport live in [sources/VisionShell](sources/VisionShell/). This branch keeps the upstream launcher sources for build inputs. Its Mac GUI does not add a Vision Pro destination.
+This is a developer preview. There is no ready-to-install app or game download. The visionOS interface is mainly in Traditional Chinese. The visionOS host and shared transport live in [sources/VisionShell](sources/VisionShell/). This branch keeps the upstream launcher sources for build inputs. Its Mac GUI does not add a Vision Pro destination.
 
 You need an Apple silicon Mac, full Xcode with the visionOS SDK and Metal toolchain, and a working NX2Apple installation at `/Applications/NX2Apple.app`. First build a compatible iOS title locally using NX2Apple. Its shared shell project, native NVN framework (FH), matching installed engine and build seed must be present on this Mac. The build does not fetch games, keys or firmware.
 
@@ -112,7 +150,7 @@ In Xcode, select your own signing team and paired headset. The generated bundle 
 ## What has been tested
 
 - Based on [NX2Apple 1.5.9](https://github.com/LNPANDY/NX2Apple/commit/8d13f1071af87a2a6fd60fc5b91427953b451b43). The local test setup used NX2Apple for Mac 1.5.5, Xcode 27.3 and a matching installed engine. The deployment target is visionOS 26. Other combinations may need changes.
-- Earlier builds ran on an M2 Vision Pro, iPhone and iPad mini. The latest iPhone build was installed and launched. Tests simulated 11 guest connections and covered standby swaps, stream settings, chat, and WebKit video, audio and controller input.
+- Earlier builds ran on an M2 Vision Pro, iPhone and iPad mini. The 0.4.0 iPhone build was installed and launched. Tests simulated 11 guest connections and covered standby swaps, stream settings, chat, and WebKit video, audio and controller input.
 - Full rooms on physical devices, eight people playing together and independent motion in a real Joy-Con game still need hardware testing. No frame rate or latency is guaranteed.
 
 Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After building, run `sh sources/VisionShell/Tests/loopback.sh` on a Mac with Wi-Fi. It uses generated frames, silent audio packets and simulated input. The host test expects a default 2D landscape layout. See the [build and controls guide](sources/VisionShell/README.md) for more details.
@@ -122,25 +160,3 @@ Run `sh sources/VisionShell/Tests/manager.sh` to test seat assignment. After bui
 The native visionOS window, iPhone and iPad hosting, controller assignment and motion routing, local build adapters, audio recovery, invitation flow, streaming and Safari controls in this fork are by [@gydisme](https://github.com/gydisme), with AI-assisted development. They build on [NX2Apple](https://github.com/LNPANDY/NX2Apple) and [nxnative](https://github.com/seedds/nxnative). Thanks to their authors and contributors. This is an independent project.
 
 [MIT License](LICENSE) · [Upstream and dependency notices](NOTICE)
-
-## 繁體中文
-
-**一台 iPhone、iPad 或 Apple Vision Pro 開房，一條連結邀整群朋友。** 同一個客廳裡，iPhone 或 iPad 可以鏡像到電視，朋友收到 AirDrop 後用手機當手把。人在外面，也能透過訊息開連結，用瀏覽器看畫面、聽聲音、一起玩。外網需要雙方網路允許直連。
-
-我當初只有一台 Vision Pro，朋友坐在旁邊，即使給他手把也看不到畫面。現在他用 Safari 就能看到同一個遊戲視窗，還能隨時從旁觀換成上場。
-
-- **房間含主機最多 12 人，操作最多 8 席。** 遊戲本身仍有人數限制。主機可以只管房間，把 P1 讓給朋友。
-- **齒輪 → 手把與畫面。** 按鍵辨識來源，拖曳入座、換位或移回待命。[上圖](#controllers--displays)示範同一台 iPad 接兩支 Joy-Con，另一支訪客手機接兩支實體手把。
-- **主機調整手把時，訪客會看到提示。** 關閉面板後恢復操作。點對話鈕可看成員、傳送文字。主機打字時其他人可以繼續玩。
-- **預設每人自選，540p、30 fps。** 主機可以鎖定純手把、480p、540p 或 720p，另選全房 15、24、30 或 60 fps。多人走行動網路時可先試 480p、24 fps。
-- **請私下分享連結。** 停止分享可阻止新訪客，已加入的朋友會留在房間。外網無中繼，同一個可信任的 Wi-Fi 下可以改用區網連結。
-
-[下載 0.4.0 原始碼](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) · [iPhone 和 iPad 建置指南](sources/PhoneRoom/README.md) · [Vision Pro 操作與建置指南](sources/VisionShell/README.md)
-
-[串流架構圖與頻寬試算](sources/VisionShell/STREAMING.md) · [網頁入口原始碼 NX2Vision-remote-play](https://github.com/gydisme/NX2Vision-remote-play)
-
-### 贊助 NX2Vision
-
-如果朋友拿出手機就能加入你那一局，歡迎[用 PayPal 請 @gydisme 喝杯咖啡](https://www.paypal.com/ncp/payment/TY3G9Z2WJR2JJ)。建議 NT$100，也可自訂金額，單次贊助即可。
-
-這是免費的 MIT 興趣作品，只提供原始碼，不含遊戲或安裝包。未來可能修正錯誤，沒有長期維護或個別支援承諾。歡迎 NX2Apple 團隊依授權整合。
