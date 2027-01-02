@@ -79,6 +79,10 @@ For several remote viewers on a mobile uplink, try **480p at 24 fps**. Multiple 
 
 ## How connections work
 
+**[Streaming diagram and bandwidth example](sources/VisionShell/STREAMING.md)** · [NX2Vision-remote-play launcher](https://github.com/gydisme/NX2Vision-remote-play)
+
+The shared website loads the invitation. Each viewer then receives a separate stream from their own room’s host.
+
 - **Remote play.** [GitHub Pages](https://github.com/gydisme/NX2Vision-remote-play) serves a small launcher. PeerServer Cloud exchanges connection details. Google and Cloudflare STUN help discover direct paths, including local paths when available. The host supplies the controller page, which the launcher checks against approved hashes. Game video, audio, input and chat travel over direct WebRTC connections. There is no TURN relay.
 - **Wi-Fi only.** Some carriers, NATs and firewalls block direct play. On the same trusted network, choose **Switch to Wi-Fi only** and share the new link. Local invitations use HTTP for the page and setup. The host can also fall back to local setup if the signaling service is unavailable.
 - **Privacy.** Anyone with the link can join while the room has space. Keep the entire link private. Peers and connection services can learn network addresses. Everyone in the room sees nicknames and chat. The host shares game video and sound without capturing the camera, microphone or other windows.
@@ -132,6 +136,8 @@ The native visionOS window, iPhone and iPad hosting, controller assignment and m
 - **請私下分享連結。** 停止分享可阻止新訪客，已加入的朋友會留在房間。外網無中繼，同一個可信任的 Wi-Fi 下可以改用區網連結。
 
 [下載 0.4.0 原始碼](https://github.com/gydisme/NX2Vision/releases/tag/visionos-0.4.0) · [iPhone 和 iPad 建置指南](sources/PhoneRoom/README.md) · [Vision Pro 操作與建置指南](sources/VisionShell/README.md)
+
+[串流架構圖與頻寬試算](sources/VisionShell/STREAMING.md) · [網頁入口原始碼 NX2Vision-remote-play](https://github.com/gydisme/NX2Vision-remote-play)
 
 ### 贊助 NX2Vision
 
